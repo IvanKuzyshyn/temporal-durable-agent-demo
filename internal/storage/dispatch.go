@@ -43,7 +43,10 @@ func (r *Repository) ClaimCommands(ctx context.Context, limit int, lease time.Du
  FROM candidates x WHERE c.id=x.id RETURNING c.*)
  SELECT c.id::text,coalesce(c.turn_id::text,''),c.payload_digest,c.dispatch_state,c.result_state,c.result,
  c.conversation_id::text,c.request_id::text,c.kind,c.payload,v.workflow_id,v.model,c.sequence,c.lease_token::text,c.attempts
- FROM claimed c JOIN conversations v ON v.id=c.conversation_id ORDER BY c.next_attempt_at,c.created_at,c.id`, limit, uuid.NewString(), lease.Milliseconds())
+ FROM claimed c JOIN conversations v ON v.id=c.conversation_id
+ ORDER BY c.next_attempt_at,c.created_at,c.id`,
+		limit, uuid.NewString(), lease.Milliseconds(),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +57,11 @@ func (r *Repository) ClaimCommands(ctx context.Context, limit int, lease time.Du
 		var payload []byte
 		a := &c.Command.Receipt
 		in := &c.Command.Input
-		if err = rows.Scan(&a.CommandID, &a.TurnID, &a.PayloadDigest, &a.DispatchState, &a.ResultState, &a.Result, &in.ConversationID, &in.RequestID, &in.Kind, &payload, &c.WorkflowID, &c.Model, &c.Sequence, &c.Token, &c.Attempts); err != nil {
+		if err = rows.Scan(
+			&a.CommandID, &a.TurnID, &a.PayloadDigest, &a.DispatchState, &a.ResultState, &a.Result,
+			&in.ConversationID, &in.RequestID, &in.Kind, &payload,
+			&c.WorkflowID, &c.Model, &c.Sequence, &c.Token, &c.Attempts,
+		); err != nil {
 			return nil, err
 		}
 		in.PayloadDigest = a.PayloadDigest
@@ -70,7 +77,9 @@ func (r *Repository) ClaimCommands(ctx context.Context, limit int, lease time.Du
 // unexpired owner. state=="" means a transport/ambiguous failure: preserve the
 // previous durable receipt. No retries are deleted, capped, or dead-lettered.
 func (r *Repository) SettleClaim(ctx context.Context, c CommandClaim, state string, body []byte, retry time.Duration) error {
-	if !chat.ValidID(string(c.Command.Receipt.CommandID)) || !chat.ValidID(c.Token) || retry < time.Millisecond || retry > time.Hour || (state != "" && state != "pending" && state != "accepted" && state != "rejected") {
+	if !chat.ValidID(string(c.Command.Receipt.CommandID)) || !chat.ValidID(c.Token) ||
+		retry < time.Millisecond || retry > time.Hour ||
+		(state != "" && state != "pending" && state != "accepted" && state != "rejected") {
 		return chat.ErrInvalid
 	}
 	if len(body) > 65536 {
@@ -85,7 +94,9 @@ func (r *Repository) SettleClaim(ctx context.Context, c CommandClaim, state stri
  result_state=CASE WHEN $3='' THEN result_state ELSE $3 END,
  result=CASE WHEN $3='' THEN result ELSE $4::jsonb END,
  updated_at=clock_timestamp(),lease_token=NULL,lease_until=NULL,next_attempt_at=clock_timestamp()+$5*interval '1 millisecond'
- WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() AND result_state='pending'`, c.Command.Receipt.CommandID, c.Token, state, canonical, retry.Milliseconds())
+ WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() AND result_state='pending'`,
+		c.Command.Receipt.CommandID, c.Token, state, canonical, retry.Milliseconds(),
+	)
 	if err != nil {
 		return err
 	}
@@ -115,7 +126,11 @@ func (r *Repository) CreateConversationOnce(ctx context.Context, requestID, mode
 	}
 	defer tx.Rollback(context.Background())
 	id := uuid.NewString()
-	_, err = tx.Exec(ctx, `INSERT INTO conversations(id,model,workflow_id,create_request_id) VALUES($1,$2,$3,$4) ON CONFLICT(create_request_id) DO NOTHING`, id, model, "web-chat/"+id, requestID)
+	_, err = tx.Exec(ctx, `INSERT INTO conversations(id,model,workflow_id,create_request_id)
+ VALUES($1,$2,$3,$4)
+ ON CONFLICT(create_request_id) DO NOTHING`,
+		id, model, "web-chat/"+id, requestID,
+	)
 	if err != nil {
 		return chat.Conversation{}, dbError(err)
 	}
@@ -179,17 +194,32 @@ func conversationProjection(ctx context.Context, tx readQuery, id chat.Conversat
 		return out, err
 	}
 	var turn TurnProjection
-	err = tx.QueryRow(ctx, "SELECT id::text,status,updated_at FROM turns WHERE conversation_id=$1 AND status IN ('running','awaiting_approval','cancelling') ORDER BY created_at,id LIMIT 1", id).Scan(&turn.ID, &turn.Status, &turn.UpdatedAt)
+	err = tx.QueryRow(ctx,
+		"SELECT id::text,status,updated_at FROM turns"+
+			" WHERE conversation_id=$1 AND status IN ('running','awaiting_approval','cancelling')"+
+			" ORDER BY created_at,id LIMIT 1",
+		id,
+	).Scan(&turn.ID, &turn.Status, &turn.UpdatedAt)
 	if err == nil {
 		out.ActiveTurn = &turn
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
 	var a ApprovalProjection
-	err = tx.QueryRow(ctx, `SELECT a.id::text,a.tool_call_id::text,a.action_hash,a.deadline,a.policy_revision,t.name,t.arguments,coalesce(a.scope->>'ContentRef',''),coalesce(a.scope->>'ToolsetVersion','') FROM approvals a
- JOIN tool_calls t ON t.id=a.tool_call_id JOIN turns u ON u.id=t.turn_id
+	err = tx.QueryRow(ctx, `SELECT a.id::text,a.tool_call_id::text,a.action_hash,a.deadline,a.policy_revision,t.name,t.arguments,
+ coalesce(a.scope->>'ContentRef',''),coalesce(a.scope->>'ToolsetVersion','')
+ FROM approvals a
+ JOIN tool_calls t ON t.id=a.tool_call_id
+ JOIN turns u ON u.id=t.turn_id
  WHERE a.conversation_id=$1 AND a.decision IS NULL AND a.outcome IS NULL AND a.deadline>clock_timestamp()
- AND u.status='awaiting_approval' ORDER BY a.created_at,a.id LIMIT 1`, id).Scan(&a.ID, &a.ToolCallID, &a.ActionHash, &a.Deadline, &a.PolicyRevision, &a.ToolName, &a.Arguments, &a.ContentRef, &a.ToolsetVersion)
+ AND u.status='awaiting_approval'
+ ORDER BY a.created_at,a.id
+ LIMIT 1`,
+		id,
+	).Scan(
+		&a.ID, &a.ToolCallID, &a.ActionHash, &a.Deadline, &a.PolicyRevision,
+		&a.ToolName, &a.Arguments, &a.ContentRef, &a.ToolsetVersion,
+	)
 	if err == nil {
 		out.PendingApproval = &a
 	} else if !errors.Is(err, pgx.ErrNoRows) {

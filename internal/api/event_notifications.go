@@ -36,6 +36,10 @@ func snapshotNotifications(id chat.ConversationID, s storage.EventSnapshot) map[
 		}
 	}
 	add("approval", "approval.state", nil, s.Projection.PendingApproval)
-	add("policy", "policy.state", nil, map[string]any{"revision": s.Projection.Conversation.PolicyRevision, "approvalAll": s.Projection.ApprovalToolset == chat.WebToolset, "toolsetVersion": s.Projection.ApprovalToolset})
+	add("policy", "policy.state", nil, map[string]any{
+		"revision":       s.Projection.Conversation.PolicyRevision,
+		"approvalAll":    s.Projection.ApprovalToolset == chat.WebToolset,
+		"toolsetVersion": s.Projection.ApprovalToolset,
+	})
 	return out
 }

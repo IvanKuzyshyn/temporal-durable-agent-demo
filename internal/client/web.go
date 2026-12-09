@@ -33,8 +33,26 @@ func NewWebGateway(c tc.Client, receipts AdmissionRepository) *WebGateway {
 }
 func (g *WebGateway) Submit(ctx context.Context, c dispatch.Command) (dispatch.CommandResult, error) {
 	var result dispatch.CommandResult
-	op := g.sdk.NewWithStartWorkflowOperation(tc.StartWorkflowOptions{ID: c.WorkflowID, TaskQueue: workflows.WebAgentsQueue, WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING, WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE}, workflows.WebSessionName, workflows.WebSessionInput{ConversationID: c.ConversationID, Model: c.Model})
-	h, err := g.sdk.UpdateWithStartWorkflow(ctx, tc.UpdateWithStartWorkflowOptions{StartWorkflowOperation: op, UpdateOptions: tc.UpdateWorkflowOptions{WorkflowID: c.WorkflowID, UpdateID: string(c.CommandID), UpdateName: string(c.Kind), Args: []any{c}, WaitForStage: tc.WorkflowUpdateStageCompleted}})
+	op := g.sdk.NewWithStartWorkflowOperation(
+		tc.StartWorkflowOptions{
+			ID:                       c.WorkflowID,
+			TaskQueue:                workflows.WebAgentsQueue,
+			WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+			WorkflowIDReusePolicy:    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+		},
+		workflows.WebSessionName,
+		workflows.WebSessionInput{ConversationID: c.ConversationID, Model: c.Model},
+	)
+	h, err := g.sdk.UpdateWithStartWorkflow(ctx, tc.UpdateWithStartWorkflowOptions{
+		StartWorkflowOperation: op,
+		UpdateOptions: tc.UpdateWorkflowOptions{
+			WorkflowID:   c.WorkflowID,
+			UpdateID:     string(c.CommandID),
+			UpdateName:   string(c.Kind),
+			Args:         []any{c},
+			WaitForStage: tc.WorkflowUpdateStageCompleted,
+		},
+	})
 	if err == nil {
 		err = h.Get(ctx, &result)
 	}

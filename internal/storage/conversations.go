@@ -58,7 +58,17 @@ func (r *Repository) ListConversations(ctx context.Context, cursor string, limit
 	for rows.Next() {
 		var c chat.Conversation
 		var n int64
-		if err = rows.Scan(&c.ID, &c.Title, &c.Model, &c.WorkflowID, &c.Lifecycle, &c.PolicyRevision, &c.CreatedAt, &c.UpdatedAt, &n); err != nil {
+		if err = rows.Scan(
+			&c.ID,
+			&c.Title,
+			&c.Model,
+			&c.WorkflowID,
+			&c.Lifecycle,
+			&c.PolicyRevision,
+			&c.CreatedAt,
+			&c.UpdatedAt,
+			&n,
+		); err != nil {
 			return out, err
 		}
 		if len(out.Conversations) == limit {

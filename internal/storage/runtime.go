@@ -13,7 +13,8 @@ import (
 // No credentials/SQL/URL are included in returned errors. Unlike the migration
 // test helper, the executable requires non-placeholder application credentials.
 func RuntimePoolConfig(raw string) (*pgxpool.Config, error) {
-	invalid := errors.New("invalid application database configuration: require loopback, webchat role, explicit application database and non-placeholder password")
+	invalid := errors.New("invalid application database configuration: " +
+		"require loopback, webchat role, explicit application database and non-placeholder password")
 	if !strings.HasPrefix(raw, "postgres://") && !strings.HasPrefix(raw, "postgresql://") {
 		return nil, invalid
 	}
@@ -25,7 +26,10 @@ func RuntimePoolConfig(raw string) (*pgxpool.Config, error) {
 	if validateApplicationIdentity(c) != nil {
 		return nil, invalid
 	}
-	validHost := func(host string) bool { ip := net.ParseIP(host); return ip != nil && ip.IsLoopback() }
+	validHost := func(host string) bool {
+		ip := net.ParseIP(host)
+		return ip != nil && ip.IsLoopback()
+	}
 	if !validHost(c.Host) {
 		return nil, invalid
 	}

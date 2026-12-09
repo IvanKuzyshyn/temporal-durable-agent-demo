@@ -56,7 +56,17 @@ type WebSessionState struct {
 }
 
 func webStorageContext(ctx workflow.Context) workflow.Context {
-	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{TaskQueue: WebAgentsQueue, StartToCloseTimeout: 10 * time.Second, ScheduleToCloseTimeout: 2 * time.Minute, WaitForCancellation: true, RetryPolicy: &temporal.RetryPolicy{InitialInterval: time.Second, MaximumInterval: 10 * time.Second, MaximumAttempts: 5}})
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		TaskQueue:              WebAgentsQueue,
+		StartToCloseTimeout:    10 * time.Second,
+		ScheduleToCloseTimeout: 2 * time.Minute,
+		WaitForCancellation:    true,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval: time.Second,
+			MaximumInterval: 10 * time.Second,
+			MaximumAttempts: 5,
+		},
+	})
 }
 
 // WebChatSessionWorkflow is the only text-chat execution loop. It never loads
@@ -82,9 +92,11 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 	state.ConversationID = in.ConversationID
 	validCheckpoint := state.ActiveTurn == "" && state.RecoveryPhase == "" && state.PendingResult == nil
 	if state.ActiveTurn != "" && state.Status == "recovering" && chat.ValidID(string(state.ActiveTurn)) {
-		validCheckpoint = (state.RecoveryPhase == "start" || state.RecoveryPhase == "model" || state.RecoveryPhase == "tools") && state.PendingResult == nil
+		validCheckpoint = (state.RecoveryPhase == "start" || state.RecoveryPhase == "model" || state.RecoveryPhase == "tools") &&
+			state.PendingResult == nil
 		if r := state.PendingResult; r != nil {
-			validCheckpoint = (state.RecoveryPhase == "join" || state.RecoveryPhase == "settle") && r.TurnID == state.ActiveTurn && r.ConversationID == in.ConversationID && (r.Status == "completed" || r.Status == "failed")
+			validCheckpoint = (state.RecoveryPhase == "join" || state.RecoveryPhase == "settle") && r.TurnID == state.ActiveTurn &&
+				r.ConversationID == in.ConversationID && (r.Status == "completed" || r.Status == "failed")
 			if state.Control != nil && r.Status == "cancelled" && r.TurnID == state.ActiveTurn && r.ConversationID == in.ConversationID {
 				validCheckpoint = state.RecoveryPhase == "cancel_mark" || state.RecoveryPhase == "cancel_join" || state.RecoveryPhase == "cancel_settle"
 			}
@@ -93,13 +105,16 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 	for _, cp := range state.PendingAdmissions {
 		c := cp.Command
 		resultValid := cp.Phase == "check" && cp.Result == (chat.AdmissionResult{}) || cp.Phase == "receipt" && validWebReceipt(cp.Result)
-		if !validWebIdentity(c, in.ConversationID, in.Model) || !resultValid || (cp.Eligible && (c.Kind == chat.CommandMessage || c.Kind == chat.CommandReplace) && !chat.ValidID(string(c.TurnID))) {
+		if !validWebIdentity(c, in.ConversationID, in.Model) || !resultValid ||
+			(cp.Eligible && (c.Kind == chat.CommandMessage || c.Kind == chat.CommandReplace) && !chat.ValidID(string(c.TurnID))) {
 			validCheckpoint = false
 		}
 	}
 	if control := state.Control; control != nil {
 		c := control.Command
-		if !validWebIdentity(c, in.ConversationID, in.Model) || c.ExpectedActiveTurnID != state.ActiveTurn || !chat.ValidID(string(c.ExpectedActiveTurnID)) || (c.Kind != chat.CommandStop && c.Kind != chat.CommandReplace) || (c.Kind == chat.CommandReplace && !chat.ValidID(string(c.TurnID))) || (c.Kind == chat.CommandStop && c.TurnID != "") {
+		if !validWebIdentity(c, in.ConversationID, in.Model) || c.ExpectedActiveTurnID != state.ActiveTurn ||
+			!chat.ValidID(string(c.ExpectedActiveTurnID)) || (c.Kind != chat.CommandStop && c.Kind != chat.CommandReplace) ||
+			(c.Kind == chat.CommandReplace && !chat.ValidID(string(c.TurnID))) || (c.Kind == chat.CommandStop && c.TurnID != "") {
 			validCheckpoint = false
 		}
 	}
@@ -111,7 +126,8 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 	if r := state.PendingResult; r != nil && len(r.Reason) > 128 {
 		validCheckpoint = false
 	}
-	if state.Policy.Revision < 0 || len(state.Policy.GrantedToolset) > 128 || state.Step < 0 || state.Step >= chat.MaxWebSteps || state.StepsUsed < 0 || state.StepsUsed > chat.MaxWebSteps || len(state.Batch) > 4 {
+	if state.Policy.Revision < 0 || len(state.Policy.GrantedToolset) > 128 || state.Step < 0 || state.Step >= chat.MaxWebSteps ||
+		state.StepsUsed < 0 || state.StepsUsed > chat.MaxWebSteps || len(state.Batch) > 4 {
 		validCheckpoint = false
 	}
 	seenActions := map[string]bool{}
@@ -123,7 +139,8 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 		if a.Recorded && a.Outcome == "" {
 			validCheckpoint = false
 		}
-		if !registeredWebScope(a.Scope) || a.Scope.ConversationID != in.ConversationID || a.Scope.TurnID != state.ActiveTurn || (a.Outcome != "" && a.Outcome != "authorized" && a.Outcome != "denied" && a.Outcome != "expired") {
+		if !registeredWebScope(a.Scope) || a.Scope.ConversationID != in.ConversationID || a.Scope.TurnID != state.ActiveTurn ||
+			(a.Outcome != "" && a.Outcome != "authorized" && a.Outcome != "denied" && a.Outcome != "expired") {
 			validCheckpoint = false
 		}
 	}
@@ -138,11 +155,14 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 		if !bound || (p.Decision != "" && p.Decision != chat.ApprovalOnce && p.Decision != chat.ApprovalAll && p.Decision != chat.ApprovalDeny) {
 			validCheckpoint = false
 		}
-		if !registeredWebScope(p.Scope) || !chat.ValidID(p.ID) || p.Scope.ConversationID != in.ConversationID || p.Scope.TurnID != state.ActiveTurn || p.Deadline.IsZero() || len(state.Batch) == 0 {
+		if !registeredWebScope(p.Scope) || !chat.ValidID(p.ID) || p.Scope.ConversationID != in.ConversationID ||
+			p.Scope.TurnID != state.ActiveTurn || p.Deadline.IsZero() || len(state.Batch) == 0 {
 			validCheckpoint = false
 		}
 	}
-	if state.UnconfirmedModelInvocations != 0 || state.DecidingAdmission != nil || len(state.Inbox) > in.MaxInbox || len(state.PendingAdmissions) > 101 || !validCheckpoint || state.RecoveringAdmissions != len(state.PendingAdmissions) || state.RecoveryDelay < 0 || state.RecoveryDelay > time.Minute {
+	if state.UnconfirmedModelInvocations != 0 || state.DecidingAdmission != nil || len(state.Inbox) > in.MaxInbox ||
+		len(state.PendingAdmissions) > 101 || !validCheckpoint || state.RecoveringAdmissions != len(state.PendingAdmissions) ||
+		state.RecoveryDelay < 0 || state.RecoveryDelay > time.Minute {
 		return temporal.NewNonRetryableApplicationError("invalid carry", "InvalidRequest", nil)
 	}
 	if err := workflow.SetQueryHandler(ctx, "state", func() (WebSessionState, error) { return state, nil }); err != nil {
@@ -159,7 +179,12 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 	// and forces CAN. The same Update ID can then obtain its durable outcome in
 	// the new run; no transient failure is permanently cached or handler abandoned.
 	handoff := func(c chat.SessionCommand, phase string, eligible bool, result chat.AdmissionResult) (chat.AdmissionResult, error) {
-		state.PendingAdmissions = append(state.PendingAdmissions, chat.AdmissionCheckpoint{Command: c.Identity(), Phase: phase, Eligible: eligible, Result: result})
+		state.PendingAdmissions = append(state.PendingAdmissions, chat.AdmissionCheckpoint{
+			Command:  c.Identity(),
+			Phase:    phase,
+			Eligible: eligible,
+			Result:   result,
+		})
 		state.RecoveringAdmissions = len(state.PendingAdmissions)
 		operations = in.ContinueAfter
 		return chat.AdmissionResult{State: "pending"}, nil
@@ -192,13 +217,17 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 		}
 		defer mutex.Unlock()
 		hash, err := (chat.CommandInput{ConversationID: c.ConversationID, RequestID: c.RequestID, Kind: c.Kind, Payload: c.Payload}).Digest()
-		if err != nil || hash != c.PayloadDigest || c.ConversationID != in.ConversationID || c.Model != in.Model || c.WorkflowID != "web-chat/"+string(in.ConversationID) || !chat.ValidID(string(c.CommandID)) || (c.TurnID != "" && !chat.ValidID(string(c.TurnID))) || c.Sequence <= 0 {
+		if err != nil || hash != c.PayloadDigest || c.ConversationID != in.ConversationID || c.Model != in.Model ||
+			c.WorkflowID != "web-chat/"+string(in.ConversationID) || !chat.ValidID(string(c.CommandID)) ||
+			(c.TurnID != "" && !chat.ValidID(string(c.TurnID))) || c.Sequence <= 0 {
 			return reject, nil
 		}
 		if info := workflow.GetCurrentUpdateInfo(u); info != nil && info.ID != string(c.CommandID) {
 			return reject, nil
 		}
-		eligible := (c.Kind == chat.CommandMessage || c.Kind == chat.CommandReplace) && len(c.Payload.AttachmentIDs) <= 4 && (c.Payload.Text != "" || len(c.Payload.AttachmentIDs) > 0) && len(c.Payload.Text) <= 65536 && chat.ValidID(string(c.TurnID))
+		eligible := (c.Kind == chat.CommandMessage || c.Kind == chat.CommandReplace) && len(c.Payload.AttachmentIDs) <= 4 &&
+			(c.Payload.Text != "" || len(c.Payload.AttachmentIDs) > 0) && len(c.Payload.Text) <= 65536 &&
+			chat.ValidID(string(c.TurnID))
 		if c.Kind == chat.CommandStop || c.Kind == chat.CommandDecide || c.Kind == chat.CommandRevoke {
 			eligible = c.TurnID == ""
 		}
@@ -219,7 +248,11 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 		result := admit(c.Identity(), eligible)
 		state.DecidingAdmission = &chat.AdmissionCheckpoint{Command: c.Identity(), Phase: "receipt", Eligible: eligible, Result: result}
 		defer func() { state.DecidingAdmission = nil }()
-		if err = workflow.ExecuteActivity(webStorageContext(u), WebAdmissionActivity, chat.Admission{Command: c, Result: result}).Get(u, nil); err != nil {
+		if err = workflow.ExecuteActivity(
+			webStorageContext(u),
+			WebAdmissionActivity,
+			chat.Admission{Command: c, Result: result},
+		).Get(u, nil); err != nil {
 			if u.Err() == nil && retryWebStorage(err) {
 				return handoff(c, "receipt", eligible, result)
 			}
@@ -242,8 +275,11 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 			// One bounded emergency slot can stop active work after normal
 			// admission fills the run budget. It cannot admit an unbounded
 			// stream of stale controls while inference delays rollover.
-			reservedControl := control && operations <= in.ContinueAfter && state.Control == nil && state.ActiveTurn != "" && c.Payload.ExpectedActiveTurnID == state.ActiveTurn && (state.RecoveryPhase == "start" || state.RecoveryPhase == "model" || state.RecoveryPhase == "tools")
-			if ((operations >= in.ContinueAfter || workflow.GetInfo(ctx).GetContinueAsNewSuggested()) && !reservedControl) || (state.Status == "recovering" && !control) || state.RecoveringAdmissions > 0 {
+			reservedControl := control && operations <= in.ContinueAfter && state.Control == nil && state.ActiveTurn != "" &&
+				c.Payload.ExpectedActiveTurnID == state.ActiveTurn &&
+				(state.RecoveryPhase == "start" || state.RecoveryPhase == "model" || state.RecoveryPhase == "tools")
+			if ((operations >= in.ContinueAfter || workflow.GetInfo(ctx).GetContinueAsNewSuggested()) && !reservedControl) ||
+				(state.Status == "recovering" && !control) || state.RecoveringAdmissions > 0 {
 				return errors.New("session recovery or rollover pending; retry command")
 			}
 			return nil
@@ -271,7 +307,8 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 	}
 	for {
 		if err := workflow.Await(ctx, func() bool {
-			return len(state.PendingAdmissions) > 0 || state.ActiveTurn != "" || len(state.Inbox) > 0 || admissionErr != nil || operations >= in.ContinueAfter || workflow.GetInfo(ctx).GetContinueAsNewSuggested()
+			return len(state.PendingAdmissions) > 0 || state.ActiveTurn != "" || len(state.Inbox) > 0 || admissionErr != nil ||
+				operations >= in.ContinueAfter || workflow.GetInfo(ctx).GetContinueAsNewSuggested()
 		}); err != nil {
 			return err
 		}
@@ -346,7 +383,11 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 			}
 			state.Status = "cancelling"
 			if state.PendingApproval != nil {
-				if err := workflow.ExecuteActivity(webStorageContext(ctx), WebApprovalActivity, chat.WebApprovalRecord{Approval: *state.PendingApproval, Outcome: "cancelled"}).Get(ctx, nil); err != nil {
+				if err := workflow.ExecuteActivity(
+					webStorageContext(ctx),
+					WebApprovalActivity,
+					chat.WebApprovalRecord{Approval: *state.PendingApproval, Outcome: "cancelled"},
+				).Get(ctx, nil); err != nil {
 					if err = recoverTurn(err); err != nil {
 						return err
 					}
@@ -383,7 +424,18 @@ func WebChatSessionWorkflow(ctx workflow.Context, in WebSessionInput) error {
 		}
 		if state.RecoveryPhase == "model" {
 			state.RecoveryDelay = 0
-			mctx := workflow.WithActivityOptions(turnCtx, workflow.ActivityOptions{TaskQueue: WebLLMQueue, StartToCloseTimeout: 10 * time.Minute, ScheduleToCloseTimeout: 25 * time.Minute, HeartbeatTimeout: 15 * time.Second, WaitForCancellation: true, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 2, InitialInterval: time.Second, NonRetryableErrorTypes: []string{"InvalidRequest", "ModelNotFound"}}})
+			mctx := workflow.WithActivityOptions(turnCtx, workflow.ActivityOptions{
+				TaskQueue:              WebLLMQueue,
+				StartToCloseTimeout:    10 * time.Minute,
+				ScheduleToCloseTimeout: 25 * time.Minute,
+				HeartbeatTimeout:       15 * time.Second,
+				WaitForCancellation:    true,
+				RetryPolicy: &temporal.RetryPolicy{
+					MaximumAttempts:        2,
+					InitialInterval:        time.Second,
+					NonRetryableErrorTypes: []string{"InvalidRequest", "ModelNotFound"},
+				},
+			})
 			// Service shutdown is not user cancellation; genuine cancellation joins.
 			modelRef := ref
 			modelRef.Step = state.Step

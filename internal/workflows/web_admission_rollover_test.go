@@ -38,7 +38,10 @@ func TestWebAdmissionOutageMustReachBoundedRollover(t *testing.T) {
 			e, c := setupWeb(t)
 			cmd := webCommand(c, 1)
 			var calls atomic.Int32
-			fail := func() error { calls.Add(1); return errors.New("persistent storage outage") }
+			fail := func() error {
+				calls.Add(1)
+				return errors.New("persistent storage outage")
+			}
 			if stage == "check" {
 				e.RegisterActivityWithOptions(func(context.Context, chat.SessionCommand) (chat.AdmissionResult, error) {
 					return chat.AdmissionResult{}, fail()

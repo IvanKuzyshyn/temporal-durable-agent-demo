@@ -17,7 +17,17 @@ type DocumentBudget struct{ MaxChunks, ChunkBytes, Parallelism int }
 func DefaultDocumentBudget() DocumentBudget { return DocumentBudget{32, 4000, 4} }
 func (in DocumentAnalysisInput) Valid() bool {
 	s := in.Scope
-	return ValidModel(in.Model) && in.Budget == DefaultDocumentBudget() && ValidID(string(s.ConversationID)) && ValidID(string(s.TurnID)) && ValidID(s.ToolCallID) && ValidHash(s.ActionHash) && ValidHash(s.ContentRef) && s.ToolName == "file_upload" && s.ToolVersion == "1" && s.ToolsetVersion == WebToolset && s.PolicyRevision >= 0
+	return ValidModel(in.Model) &&
+		in.Budget == DefaultDocumentBudget() &&
+		ValidID(string(s.ConversationID)) &&
+		ValidID(string(s.TurnID)) &&
+		ValidID(s.ToolCallID) &&
+		ValidHash(s.ActionHash) &&
+		ValidHash(s.ContentRef) &&
+		s.ToolName == "file_upload" &&
+		s.ToolVersion == "1" &&
+		s.ToolsetVersion == WebToolset &&
+		s.PolicyRevision >= 0
 }
 func (in DocumentAnalysisInput) ChildID() string {
 	return "document/" + in.Scope.ToolCallID + "/" + in.Scope.ActionHash

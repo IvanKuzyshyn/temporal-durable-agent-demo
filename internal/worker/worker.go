@@ -26,8 +26,17 @@ type startupRPCContext struct {
 	finished atomic.Bool
 }
 
-func (s *startupRPCContext) intercept(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-	if s.finished.Load() || (method != "/temporal.api.workflowservice.v1.WorkflowService/GetSystemInfo" && method != "/temporal.api.workflowservice.v1.WorkflowService/DescribeNamespace") {
+func (s *startupRPCContext) intercept(
+	ctx context.Context,
+	method string,
+	req, reply any,
+	cc *grpc.ClientConn,
+	invoker grpc.UnaryInvoker,
+	opts ...grpc.CallOption,
+) error {
+	if s.finished.Load() ||
+		(method != "/temporal.api.workflowservice.v1.WorkflowService/GetSystemInfo" &&
+			method != "/temporal.api.workflowservice.v1.WorkflowService/DescribeNamespace") {
 		return invoker(ctx, method, req, reply, cc, opts...)
 	}
 	var cancel context.CancelFunc

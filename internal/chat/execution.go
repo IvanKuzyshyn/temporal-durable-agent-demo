@@ -31,7 +31,21 @@ type CommandIdentity struct {
 }
 
 func (c SessionCommand) Identity() CommandIdentity {
-	return CommandIdentity{CommandID: c.CommandID, RequestID: c.RequestID, ConversationID: c.ConversationID, TurnID: c.TurnID, WorkflowID: c.WorkflowID, Model: c.Model, PayloadDigest: c.PayloadDigest, Kind: c.Kind, Sequence: c.Sequence, ExpectedActiveTurnID: c.Payload.ExpectedActiveTurnID, ApprovalID: c.Payload.ApprovalID, ActionHash: c.Payload.ActionHash, Decision: c.Payload.Decision}
+	return CommandIdentity{
+		CommandID:            c.CommandID,
+		RequestID:            c.RequestID,
+		ConversationID:       c.ConversationID,
+		TurnID:               c.TurnID,
+		WorkflowID:           c.WorkflowID,
+		Model:                c.Model,
+		PayloadDigest:        c.PayloadDigest,
+		Kind:                 c.Kind,
+		Sequence:             c.Sequence,
+		ExpectedActiveTurnID: c.Payload.ExpectedActiveTurnID,
+		ApprovalID:           c.Payload.ApprovalID,
+		ActionHash:           c.Payload.ActionHash,
+		Decision:             c.Payload.Decision,
+	}
 }
 
 type AdmissionCheckpoint struct {

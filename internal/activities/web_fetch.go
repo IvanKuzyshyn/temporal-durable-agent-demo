@@ -38,7 +38,13 @@ func NewWebFetchAdapter(f *tools.Fetcher) tools.WebAdapter {
 		if err != nil {
 			return chat.WebToolResult{}, err
 		}
-		return chat.WebToolResult{Text: out.Text, RequestedURL: out.RequestedURL, FinalURL: out.FinalURL, ContentType: out.ContentType, Truncated: out.Truncated}, nil
+		return chat.WebToolResult{
+			Text:         out.Text,
+			RequestedURL: out.RequestedURL,
+			FinalURL:     out.FinalURL,
+			ContentType:  out.ContentType,
+			Truncated:    out.Truncated,
+		}, nil
 	}
 }
 

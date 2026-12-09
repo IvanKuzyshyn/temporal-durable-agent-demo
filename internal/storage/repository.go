@@ -100,7 +100,10 @@ func (r *Repository) CreateConversation(ctx context.Context, model string) (chat
 		return chat.Conversation{}, chat.ErrInvalid
 	}
 	id := uuid.NewString()
-	return scanConversation(r.pool.QueryRow(ctx, "INSERT INTO conversations(id,model,workflow_id) VALUES($1,$2,$3) RETURNING "+conversationColumns, id, model, "web-chat/"+id))
+	return scanConversation(r.pool.QueryRow(ctx,
+		"INSERT INTO conversations(id,model,workflow_id) VALUES($1,$2,$3) RETURNING "+conversationColumns,
+		id, model, "web-chat/"+id,
+	))
 }
 func (r *Repository) GetConversation(ctx context.Context, id chat.ConversationID) (chat.Conversation, error) {
 	if !chat.ValidID(string(id)) {
@@ -129,7 +132,10 @@ func (r *Repository) AcceptCommand(ctx context.Context, in chat.CommandInput) (o
 		return out, ErrConflict
 	}
 	err = r.withConversation(ctx, in.ConversationID, func(tx pgx.Tx) error {
-		old, e := scanReceipt(tx.QueryRow(ctx, "SELECT "+receiptColumns+" FROM commands WHERE conversation_id=$1 AND request_id=$2", in.ConversationID, in.RequestID))
+		old, e := scanReceipt(tx.QueryRow(ctx,
+			"SELECT "+receiptColumns+" FROM commands WHERE conversation_id=$1 AND request_id=$2",
+			in.ConversationID, in.RequestID,
+		))
 		if e == nil {
 			if old.PayloadDigest != hash {
 				return ErrConflict
@@ -154,11 +160,23 @@ func (r *Repository) AcceptCommand(ctx context.Context, in chat.CommandInput) (o
 			if in.Kind == chat.CommandReplace {
 				kind = "replacement"
 			}
-			_, e = tx.Exec(ctx, "INSERT INTO turns(id,conversation_id,request_id,kind,replacement_target) VALUES($1,$2,$3,$4,$5)", turn, in.ConversationID, in.RequestID, kind, nullable(string(in.Payload.ExpectedActiveTurnID)))
+			_, e = tx.Exec(ctx,
+				"INSERT INTO turns(id,conversation_id,request_id,kind,replacement_target) VALUES($1,$2,$3,$4,$5)",
+				turn, in.ConversationID, in.RequestID, kind, nullable(string(in.Payload.ExpectedActiveTurnID)),
+			)
 			if e != nil {
 				return e
 			}
-			m := chat.MessageRecord{EntryID: uuid.NewString(), ConversationID: in.ConversationID, TurnID: turn, Role: "user", Text: in.Payload.Text, AttachmentIDs: in.Payload.AttachmentIDs, ResultKind: "prompt", CompletionState: "completed"}
+			m := chat.MessageRecord{
+				EntryID:         uuid.NewString(),
+				ConversationID:  in.ConversationID,
+				TurnID:          turn,
+				Role:            "user",
+				Text:            in.Payload.Text,
+				AttachmentIDs:   in.Payload.AttachmentIDs,
+				ResultKind:      "prompt",
+				CompletionState: "completed",
+			}
 			if e = appendMessage(ctx, tx, m); e != nil {
 				return e
 			}
@@ -179,14 +197,31 @@ func (r *Repository) AcceptCommand(ctx context.Context, in chat.CommandInput) (o
 		if e != nil {
 			return e
 		}
-		out, e = scanReceipt(tx.QueryRow(ctx, `INSERT INTO commands(id,conversation_id,request_id,turn_id,kind,expected_active_turn_id,approval_id,action_hash,payload,payload_digest)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+receiptColumns, uuid.NewString(), in.ConversationID, in.RequestID, nullable(string(turn)), in.Kind, nullable(string(in.Payload.ExpectedActiveTurnID)), nullable(in.Payload.ApprovalID), nullable(in.Payload.ActionHash), payload, hash))
+		out, e = scanReceipt(tx.QueryRow(ctx, `INSERT INTO commands(
+ id,conversation_id,request_id,turn_id,kind,expected_active_turn_id,approval_id,action_hash,payload,payload_digest)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+ RETURNING `+receiptColumns,
+			uuid.NewString(),
+			in.ConversationID,
+			in.RequestID,
+			nullable(string(turn)),
+			in.Kind,
+			nullable(string(in.Payload.ExpectedActiveTurnID)),
+			nullable(in.Payload.ApprovalID),
+			nullable(in.Payload.ActionHash),
+			payload,
+			hash,
+		))
 		return e
 	})
 	return out, err
 }
 func validateMessage(m chat.MessageRecord) error {
-	if !chat.ValidID(m.EntryID) || !chat.ValidID(string(m.TurnID)) || !chat.ValidID(string(m.ConversationID)) || m.LogicalStep < 0 || m.ResultKind == "" || (m.Role != "user" && m.Role != "assistant") || (m.CompletionState != "completed" && m.CompletionState != "incomplete") || len(m.AttachmentIDs) > chat.MaxAttachments {
+	if !chat.ValidID(m.EntryID) || !chat.ValidID(string(m.TurnID)) || !chat.ValidID(string(m.ConversationID)) ||
+		m.LogicalStep < 0 || m.ResultKind == "" ||
+		(m.Role != "user" && m.Role != "assistant") ||
+		(m.CompletionState != "completed" && m.CompletionState != "incomplete") ||
+		len(m.AttachmentIDs) > chat.MaxAttachments {
 		return chat.ErrInvalid
 	}
 	seen := map[chat.AttachmentID]bool{}
@@ -215,7 +250,10 @@ func appendMessage(ctx context.Context, tx pgx.Tx, m chat.MessageRecord) error {
 		return err
 	}
 	var existing string
-	err = tx.QueryRow(ctx, "SELECT payload_digest FROM messages WHERE entry_id=$1 OR (turn_id=$2 AND logical_step=$3 AND result_kind=$4)", m.EntryID, m.TurnID, m.LogicalStep, m.ResultKind).Scan(&existing)
+	err = tx.QueryRow(ctx,
+		"SELECT payload_digest FROM messages WHERE entry_id=$1 OR (turn_id=$2 AND logical_step=$3 AND result_kind=$4)",
+		m.EntryID, m.TurnID, m.LogicalStep, m.ResultKind,
+	).Scan(&existing)
 	if err == nil {
 		if existing != hash {
 			return ErrConflict
@@ -225,13 +263,19 @@ func appendMessage(ctx context.Context, tx pgx.Tx, m chat.MessageRecord) error {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO messages(entry_id,conversation_id,turn_id,role,text,logical_step,result_kind,completion_state,payload_digest)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, m.EntryID, m.ConversationID, m.TurnID, m.Role, m.Text, m.LogicalStep, m.ResultKind, m.CompletionState, hash)
+	_, err = tx.Exec(ctx, `INSERT INTO messages(
+ entry_id,conversation_id,turn_id,role,text,logical_step,result_kind,completion_state,payload_digest)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		m.EntryID, m.ConversationID, m.TurnID, m.Role, m.Text, m.LogicalStep, m.ResultKind, m.CompletionState, hash,
+	)
 	if err != nil {
 		return err
 	}
 	for i, id := range m.AttachmentIDs {
-		_, err = tx.Exec(ctx, "INSERT INTO message_attachments(conversation_id,entry_id,attachment_id,ordinal) VALUES($1,$2,$3,$4)", m.ConversationID, m.EntryID, id, i)
+		_, err = tx.Exec(ctx,
+			"INSERT INTO message_attachments(conversation_id,entry_id,attachment_id,ordinal) VALUES($1,$2,$3,$4)",
+			m.ConversationID, m.EntryID, id, i,
+		)
 		if err != nil {
 			return err
 		}
@@ -244,7 +288,12 @@ func (r *Repository) AppendMessage(ctx context.Context, m chat.MessageRecord) er
 
 // ListMessages returns a page in ascending commit order. Before is an exclusive,
 // conversation-bound high-water mark; later appends cannot enter older pages.
-func (r *Repository) ListMessages(ctx context.Context, id chat.ConversationID, before string, limit int) (chat.MessagePage, error) {
+func (r *Repository) ListMessages(
+	ctx context.Context,
+	id chat.ConversationID,
+	before string,
+	limit int,
+) (chat.MessagePage, error) {
 	return listMessages(ctx, r.pool, id, before, limit)
 }
 
@@ -253,7 +302,13 @@ type readQuery interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func listMessages(ctx context.Context, q readQuery, id chat.ConversationID, before string, limit int) (chat.MessagePage, error) {
+func listMessages(
+	ctx context.Context,
+	q readQuery,
+	id chat.ConversationID,
+	before string,
+	limit int,
+) (chat.MessagePage, error) {
 	page := chat.MessagePage{Messages: []chat.MessageRecord{}}
 	if !chat.ValidID(string(id)) || !limitOK(limit) {
 		return page, chat.ErrInvalid
@@ -273,11 +328,24 @@ func listMessages(ctx context.Context, q readQuery, id chat.ConversationID, befo
 			return page, chat.ErrInvalid
 		}
 	}
-	rows, err := q.Query(ctx, `SELECT m.entry_id::text,m.turn_id::text,m.sequence,m.role,m.text,m.logical_step,m.result_kind,m.completion_state,m.created_at,
- coalesce((SELECT jsonb_agg(attachment_id::text ORDER BY ordinal) FROM message_attachments WHERE entry_id=m.entry_id),'[]'::jsonb),
- (SELECT context_metadata FROM chat_model_results r WHERE r.turn_id=m.turn_id AND m.result_kind='final' AND m.role='assistant' AND r.calls='[]'::jsonb ORDER BY r.logical_step DESC LIMIT 1)
+	rows, err := q.Query(ctx, `SELECT m.entry_id::text,m.turn_id::text,m.sequence,m.role,m.text,m.logical_step,
+ m.result_kind,m.completion_state,m.created_at,
+ coalesce((SELECT jsonb_agg(attachment_id::text ORDER BY ordinal)
+ FROM message_attachments
+ WHERE entry_id=m.entry_id),'[]'::jsonb),
+ (SELECT context_metadata
+ FROM chat_model_results r
+ WHERE r.turn_id=m.turn_id AND m.result_kind='final' AND m.role='assistant' AND r.calls='[]'::jsonb
+ ORDER BY r.logical_step DESC
+ LIMIT 1)
 , t.status,t.reason
- FROM messages m JOIN turns t ON t.id=m.turn_id AND t.conversation_id=m.conversation_id WHERE m.conversation_id=$1 AND m.sequence<$2 ORDER BY m.sequence DESC LIMIT $3`, id, boundary, limit+1)
+ FROM messages m
+ JOIN turns t ON t.id=m.turn_id AND t.conversation_id=m.conversation_id
+ WHERE m.conversation_id=$1 AND m.sequence<$2
+ ORDER BY m.sequence DESC
+ LIMIT $3`,
+		id, boundary, limit+1,
+	)
 	if err != nil {
 		return page, err
 	}
@@ -285,7 +353,10 @@ func listMessages(ctx context.Context, q readQuery, id chat.ConversationID, befo
 	for rows.Next() {
 		m := chat.MessageRecord{ConversationID: id}
 		var ids []byte
-		err = rows.Scan(&m.EntryID, &m.TurnID, &m.Sequence, &m.Role, &m.Text, &m.LogicalStep, &m.ResultKind, &m.CompletionState, &m.CreatedAt, &ids, &m.Context, &m.TurnStatus, &m.TurnReason)
+		err = rows.Scan(
+			&m.EntryID, &m.TurnID, &m.Sequence, &m.Role, &m.Text, &m.LogicalStep, &m.ResultKind, &m.CompletionState,
+			&m.CreatedAt, &ids, &m.Context, &m.TurnStatus, &m.TurnReason,
+		)
 		if err != nil {
 			return page, err
 		}
@@ -299,7 +370,9 @@ func listMessages(ctx context.Context, q readQuery, id chat.ConversationID, befo
 	}
 	if len(page.Messages) > limit {
 		page.Messages = page.Messages[:limit]
-		page.Before = base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("v1:%s:%d", id, page.Messages[len(page.Messages)-1].Sequence)))
+		page.Before = base64.RawURLEncoding.EncodeToString(
+			[]byte(fmt.Sprintf("v1:%s:%d", id, page.Messages[len(page.Messages)-1].Sequence)),
+		)
 	}
 	for i, j := 0, len(page.Messages)-1; i < j; i, j = i+1, j-1 {
 		page.Messages[i], page.Messages[j] = page.Messages[j], page.Messages[i]
@@ -313,7 +386,12 @@ func (r *Repository) ListPendingCommands(ctx context.Context, limit int) ([]chat
 	if !limitOK(limit) {
 		return nil, chat.ErrInvalid
 	}
-	rows, err := r.pool.Query(ctx, "SELECT "+receiptColumns+",conversation_id::text,request_id::text,kind,payload FROM commands WHERE dispatch_state='pending' OR result_state='pending' ORDER BY created_at,id LIMIT $1", limit)
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+receiptColumns+",conversation_id::text,request_id::text,kind,payload"+
+			" FROM commands WHERE dispatch_state='pending' OR result_state='pending'"+
+			" ORDER BY created_at,id LIMIT $1",
+		limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +402,10 @@ func (r *Repository) ListPendingCommands(ctx context.Context, limit int) ([]chat
 		var payload []byte
 		a := &c.Receipt
 		in := &c.Input
-		if err = rows.Scan(&a.CommandID, &a.TurnID, &a.PayloadDigest, &a.DispatchState, &a.ResultState, &a.Result, &in.ConversationID, &in.RequestID, &in.Kind, &payload); err != nil {
+		if err = rows.Scan(
+			&a.CommandID, &a.TurnID, &a.PayloadDigest, &a.DispatchState, &a.ResultState, &a.Result,
+			&in.ConversationID, &in.RequestID, &in.Kind, &payload,
+		); err != nil {
 			return nil, err
 		}
 		in.PayloadDigest = a.PayloadDigest
@@ -338,8 +419,17 @@ func (r *Repository) ListPendingCommands(ctx context.Context, limit int) ([]chat
 
 // RecordCommandResult stores a gateway projection; terminal receipts are immutable.
 // It does not update turn execution state or grant approval.
-func (r *Repository) RecordCommandResult(ctx context.Context, c chat.ConversationID, id chat.CommandID, dispatch, result string, body []byte) error {
-	if !chat.ValidID(string(id)) || (dispatch != "pending" && dispatch != "dispatched") || (result != "pending" && result != "accepted" && result != "rejected") || (result != "pending" && dispatch != "dispatched") {
+func (r *Repository) RecordCommandResult(
+	ctx context.Context,
+	c chat.ConversationID,
+	id chat.CommandID,
+	dispatch, result string,
+	body []byte,
+) error {
+	if !chat.ValidID(string(id)) ||
+		(dispatch != "pending" && dispatch != "dispatched") ||
+		(result != "pending" && result != "accepted" && result != "rejected") ||
+		(result != "pending" && dispatch != "dispatched") {
 		return chat.ErrInvalid
 	}
 	canonical, err := canonicalJSON(body)
@@ -350,7 +440,10 @@ func (r *Repository) RecordCommandResult(ctx context.Context, c chat.Conversatio
 		// Keep the existing conversation -> command lock order. SettleClaim
 		// locks only the command row, so the receipt must be locked before its
 		// terminal-state inspection; the conversation lock alone cannot fence it.
-		old, e := scanReceipt(tx.QueryRow(ctx, "SELECT "+receiptColumns+" FROM commands WHERE conversation_id=$1 AND id=$2 FOR UPDATE", c, id))
+		old, e := scanReceipt(tx.QueryRow(ctx,
+			"SELECT "+receiptColumns+" FROM commands WHERE conversation_id=$1 AND id=$2 FOR UPDATE",
+			c, id,
+		))
 		if e != nil {
 			return e
 		}
@@ -358,7 +451,10 @@ func (r *Repository) RecordCommandResult(ctx context.Context, c chat.Conversatio
 			// JSONB normalizes numeric notation (1e3 -> 1000). Compare in
 			// its own domain instead of treating a DB round trip as a change.
 			var same bool
-			if e = tx.QueryRow(ctx, "SELECT result IS NOT DISTINCT FROM $3::jsonb FROM commands WHERE conversation_id=$1 AND id=$2", c, id, canonical).Scan(&same); e != nil {
+			if e = tx.QueryRow(ctx,
+				"SELECT result IS NOT DISTINCT FROM $3::jsonb FROM commands WHERE conversation_id=$1 AND id=$2",
+				c, id, canonical,
+			).Scan(&same); e != nil {
 				return e
 			}
 			if old.DispatchState == dispatch && old.ResultState == result && same {
@@ -369,7 +465,11 @@ func (r *Repository) RecordCommandResult(ctx context.Context, c chat.Conversatio
 		if old.DispatchState == "dispatched" && dispatch == "pending" {
 			return ErrConflict
 		}
-		_, e = tx.Exec(ctx, "UPDATE commands SET dispatch_state=$3,result_state=$4,result=$5,updated_at=clock_timestamp() WHERE conversation_id=$1 AND id=$2", c, id, dispatch, result, canonical)
+		_, e = tx.Exec(ctx,
+			"UPDATE commands SET dispatch_state=$3,result_state=$4,result=$5,updated_at=clock_timestamp()"+
+				" WHERE conversation_id=$1 AND id=$2",
+			c, id, dispatch, result, canonical,
+		)
 		return e
 	})
 }

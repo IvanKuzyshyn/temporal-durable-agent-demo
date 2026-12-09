@@ -22,7 +22,10 @@ func evidenceBuilder(t *testing.T, text string) (*Builder, string) {
 	require.NoError(t, json.Unmarshal(raw, &r.state))
 	return b, id
 }
-func requestText(r llm.Request) string { raw, _ := json.Marshal(r.Messages); return string(raw) }
+func requestText(r llm.Request) string {
+	raw, _ := json.Marshal(r.Messages)
+	return string(raw)
+}
 func TestCanonicalEvidenceSurvivesContradictorySummary(t *testing.T) {
 	b, id := evidenceBuilder(t, "A recorded observation")
 	out, e := b.Build(context.Background(), chat.ConversationID(uuid.NewString()), chat.TurnID(uuid.NewString()), DefaultBudget())

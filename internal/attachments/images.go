@@ -84,7 +84,13 @@ func prepareRaster(data []byte) ([]byte, int, int, error) {
 		return nil, 0, 0, ErrTooLarge
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "png" && format != "jpeg") || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 20000000 {
+	if err != nil ||
+		(format != "png" && format != "jpeg") ||
+		cfg.Width < 1 ||
+		cfg.Height < 1 ||
+		cfg.Width > 8192 ||
+		cfg.Height > 8192 ||
+		int64(cfg.Width)*int64(cfg.Height) > 20000000 {
 		return nil, 0, 0, ErrInvalid
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))

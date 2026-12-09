@@ -19,14 +19,27 @@ func loadContextQuotations(ctx context.Context, tx pgx.Tx, ref chat.TurnRef, out
 		return nil
 	}
 	limit := min(out.QuotationTotal, chat.MaxContextQuotations)
-	rows, e := tx.Query(ctx, `SELECT u.entry_id::text,u.text,a.entry_id::text,a.text,t.id::text,a.sequence`+completedContext+` ORDER BY a.sequence LIMIT $3`, ref.ConversationID, ref.TurnID, limit)
+	rows, e := tx.Query(
+		ctx,
+		`SELECT u.entry_id::text,u.text,a.entry_id::text,a.text,t.id::text,a.sequence`+completedContext+` ORDER BY a.sequence LIMIT $3`,
+		ref.ConversationID,
+		ref.TurnID,
+		limit,
+	)
 	if e != nil {
 		return e
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var pair chat.ContextExchangeQuotation
-		if e = rows.Scan(&pair.User.SourceID, &pair.User.Text, &pair.Assistant.SourceID, &pair.Assistant.Text, &pair.User.TurnID, &pair.User.Sequence); e != nil {
+		if e = rows.Scan(
+			&pair.User.SourceID,
+			&pair.User.Text,
+			&pair.Assistant.SourceID,
+			&pair.Assistant.Text,
+			&pair.User.TurnID,
+			&pair.User.Sequence,
+		); e != nil {
 			return e
 		}
 		pair.User.Speaker = "user"

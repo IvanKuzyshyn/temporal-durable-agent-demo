@@ -50,7 +50,10 @@ func captureJSON(path string, data any) error {
 	}
 	return captureWrite(path, b)
 }
-func captureHash(data []byte) string { h := sha256.Sum256(data); return hex.EncodeToString(h[:]) }
+func captureHash(data []byte) string {
+	h := sha256.Sum256(data)
+	return hex.EncodeToString(h[:])
+}
 
 type parentCaptureTransport struct {
 	base                  http.RoundTripper

@@ -35,7 +35,10 @@ func task9ImageFixtures(t *testing.T) []struct {
 	// No font loading, handwritten SVG parser, text element or active resource.
 	var svg strings.Builder
 	svg.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160"><rect width="640" height="160" fill="white"/>`)
-	dark := func(x, y int) bool { r, g, b, _ := img.At(x, y).RGBA(); return r+g+b < 3*32768 }
+	dark := func(x, y int) bool {
+		r, g, b, _ := img.At(x, y).RGBA()
+		return r+g+b < 3*32768
+	}
 	for y := 0; y < 160; y++ {
 		for x := 0; x < 640; {
 			if !dark(x, y) {

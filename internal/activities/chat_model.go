@@ -20,7 +20,9 @@ import (
 	"go.temporal.io/sdk/temporal"
 )
 
-const chatSystemPrompt = "You are a helpful general chatbot. No tools or attachment access are available. History coverage is limited to bounded completed exchanges and any explicitly supplied lossy summary. Do not claim full conversation memory. Ask for missing context when needed."
+const chatSystemPrompt = "You are a helpful general chatbot. No tools or attachment access are available. " +
+	"History coverage is limited to bounded completed exchanges and any explicitly supplied lossy summary. " +
+	"Do not claim full conversation memory. Ask for missing context when needed."
 
 // Build mandatory current input without selecting history or budgeting against
 // a different path's prompt. Web requests also reserve schemas and tool groups.
@@ -83,7 +85,10 @@ func (a *ChatActivities) runChatModel(ctx context.Context, ref chat.TurnRef, att
 		case <-ctx.Done():
 		}
 	}()
-	defer func() { cancel(); <-joined }()
+	defer func() {
+		cancel()
+		<-joined
+	}()
 	defer func() {
 		var missing *ollama.ModelNotFoundError
 		var invalid *ollama.InvalidRequestError
@@ -121,7 +126,14 @@ func (a *ChatActivities) runChatModel(ctx context.Context, ref chat.TurnRef, att
 	// no inference before these exact actions have recorded decisions.
 	if a.WebTools != nil && ref.Step == 0 && len(turn.AttachmentIDs) > 0 {
 		attemptID := chat.LogicalID(ref.TurnID, fmt.Sprintf("model/%d/attempt/%d", ref.Step, attempt))
-		cached, e := a.Repository.BeginChatModelAttempt(ctx, chat.ModelAttempt{ID: attemptID, ConversationID: ref.ConversationID, TurnID: ref.TurnID, LogicalStep: ref.Step, Attempt: attempt, Status: "running"})
+		cached, e := a.Repository.BeginChatModelAttempt(ctx, chat.ModelAttempt{
+			ID:             attemptID,
+			ConversationID: ref.ConversationID,
+			TurnID:         ref.TurnID,
+			LogicalStep:    ref.Step,
+			Attempt:        attempt,
+			Status:         "running",
+		})
 		if e != nil || cached {
 			return e
 		}
@@ -141,7 +153,14 @@ func (a *ChatActivities) runChatModel(ctx context.Context, ref chat.TurnRef, att
 		return a.Repository.SaveChatModelResult(ctx, chat.ChatModelResult{TurnRef: ref, Calls: calls, AttemptID: attemptID, LimitedHistory: true})
 	}
 	attemptID := chat.LogicalID(ref.TurnID, fmt.Sprintf("model/%d/attempt/%d", ref.Step, attempt))
-	cached, err := a.Repository.BeginChatModelAttempt(ctx, chat.ModelAttempt{ID: attemptID, ConversationID: ref.ConversationID, TurnID: ref.TurnID, LogicalStep: ref.Step, Attempt: attempt, Status: "running"})
+	cached, err := a.Repository.BeginChatModelAttempt(ctx, chat.ModelAttempt{
+		ID:             attemptID,
+		ConversationID: ref.ConversationID,
+		TurnID:         ref.TurnID,
+		LogicalStep:    ref.Step,
+		Attempt:        attempt,
+		Status:         "running",
+	})
 	if err != nil {
 		return err
 	}
@@ -193,7 +212,10 @@ func (a *ChatActivities) runChatModel(ctx context.Context, ref chat.TurnRef, att
 	if err == nil {
 		err = ctx.Err()
 	}
-	if err == nil && ((len(response.Message.ToolCalls) != 0 && a.WebTools == nil) || len(response.Message.ToolCalls) > 4 || len(response.Message.Content) > 65536 || !utf8.ValidString(response.Message.Content)) {
+	if err == nil && ((len(response.Message.ToolCalls) != 0 && a.WebTools == nil) ||
+		len(response.Message.ToolCalls) > 4 ||
+		len(response.Message.Content) > 65536 ||
+		!utf8.ValidString(response.Message.Content)) {
 		err = &ollama.InvalidRequestError{Err: errors.New("unsupported model output")}
 	}
 	var calls []chat.WebModelCall
@@ -218,7 +240,15 @@ func (a *ChatActivities) runChatModel(ctx context.Context, ref chat.TurnRef, att
 		return err
 	}
 	assembled.Coverage.OutputTruncated = response.OutputExhausted(req.MaxOutputTokens)
-	err = a.Repository.SaveChatModelResult(ctx, chat.ChatModelResult{TurnRef: ref, Calls: calls, Text: response.Message.Content, Tokens: response.Tokens, AttemptID: attemptID, LimitedHistory: true, Context: &chat.ContextMetadata{Coverage: assembled.Coverage, Accounting: assembled.Accounting}})
+	err = a.Repository.SaveChatModelResult(ctx, chat.ChatModelResult{
+		TurnRef:        ref,
+		Calls:          calls,
+		Text:           response.Message.Content,
+		Tokens:         response.Tokens,
+		AttemptID:      attemptID,
+		LimitedHistory: true,
+		Context:        &chat.ContextMetadata{Coverage: assembled.Coverage, Accounting: assembled.Accounting},
+	})
 	if errors.Is(err, storage.ErrConflict) || errors.Is(err, storage.ErrStaleChatAttempt) {
 		// Never overwrite a canonical response. A different attempt's committed
 		// winner is reusable; changed output from THIS owner is still a defect.

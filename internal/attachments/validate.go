@@ -21,7 +21,17 @@ func (s *Store) validate(ctx context.Context, b []byte, m UploadMetadata) (strin
 		return "", ErrInvalid
 	}
 	ext := strings.ToLower(filepath.Ext(m.Name))
-	expected := map[string]string{".txt": "text/plain", ".md": "text/markdown", ".markdown": "text/markdown", ".pdf": "application/pdf", ".docx": docxType, ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml"}[ext]
+	expected := map[string]string{
+		".txt":      "text/plain",
+		".md":       "text/markdown",
+		".markdown": "text/markdown",
+		".pdf":      "application/pdf",
+		".docx":     docxType,
+		".png":      "image/png",
+		".jpg":      "image/jpeg",
+		".jpeg":     "image/jpeg",
+		".svg":      "image/svg+xml",
+	}[ext]
 	if media != expected || expected == "" {
 		return "", fmt.Errorf("signature/type/extension mismatch: %w", ErrInvalid)
 	}
@@ -32,7 +42,13 @@ func (s *Store) validate(ctx context.Context, b []byte, m UploadMetadata) (strin
 		}
 	case "image/png", "image/jpeg":
 		cfg, format, e := image.DecodeConfig(bytes.NewReader(b))
-		if e != nil || "image/"+format != media || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 20000000 {
+		if e != nil ||
+			"image/"+format != media ||
+			cfg.Width < 1 ||
+			cfg.Height < 1 ||
+			cfg.Width > 8192 ||
+			cfg.Height > 8192 ||
+			int64(cfg.Width)*int64(cfg.Height) > 20000000 {
 			return "", fmt.Errorf("raster must decode and fit 8192 dimensions/20MP: %w", ErrInvalid)
 		}
 		if _, _, e = image.Decode(bytes.NewReader(b)); e != nil {

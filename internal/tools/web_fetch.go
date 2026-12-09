@@ -67,13 +67,25 @@ func NewFetcher() *Fetcher {
 // NewFetcherWithNetwork is an explicit dependency-injection seam, not a runtime
 // policy option. Even injected DNS answers pass the same public-address checks;
 // the dialer receives only validated literal IPs. Production uses NewFetcher.
-func NewFetcherWithNetwork(lookup func(context.Context, string) ([]netip.Addr, error), dial func(context.Context, string, string) (net.Conn, error)) *Fetcher {
+func NewFetcherWithNetwork(
+	lookup func(context.Context, string) ([]netip.Addr, error),
+	dial func(context.Context, string, string) (net.Conn, error),
+) *Fetcher {
 	return &Fetcher{lookup: lookup, dial: dial}
 }
 
 func parseFetchURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > 2048 || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Opaque != "" || u.Host == "" || u.Hostname() == "" || u.Fragment != "" || strings.ContainsAny(u.Host, "%\\") {
+	if err != nil ||
+		len(raw) > 2048 ||
+		u == nil ||
+		(u.Scheme != "http" && u.Scheme != "https") ||
+		u.User != nil ||
+		u.Opaque != "" ||
+		u.Host == "" ||
+		u.Hostname() == "" ||
+		u.Fragment != "" ||
+		strings.ContainsAny(u.Host, "%\\") {
 		return nil, errors.New("invalid fetch URL")
 	}
 	if strings.HasSuffix(u.Host, ":") {
@@ -96,7 +108,28 @@ func parseFetchURL(raw string) (*url.URL, error) {
 // conservative coverage are recorded in docs/web-chat-fetch.md.
 var blockedFetchPrefixes = func() []netip.Prefix {
 	var out []netip.Prefix
-	for _, s := range []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4", "2001::/23", "2001:db8::/32", "2002::/16", "3ffe::/16", "3fff::/20"} {
+	for _, s := range []string{
+		"0.0.0.0/8",
+		"10.0.0.0/8",
+		"100.64.0.0/10",
+		"127.0.0.0/8",
+		"169.254.0.0/16",
+		"172.16.0.0/12",
+		"192.0.0.0/24",
+		"192.0.2.0/24",
+		"192.88.99.0/24",
+		"192.168.0.0/16",
+		"198.18.0.0/15",
+		"198.51.100.0/24",
+		"203.0.113.0/24",
+		"224.0.0.0/4",
+		"240.0.0.0/4",
+		"2001::/23",
+		"2001:db8::/32",
+		"2002::/16",
+		"3ffe::/16",
+		"3fff::/20",
+	} {
 		out = append(out, netip.MustParsePrefix(s))
 	}
 	return out
@@ -189,7 +222,13 @@ func (f *Fetcher) Fetch(parent context.Context, args FetchArgs) (FetchResult, er
 		var take sync.Once
 		// Fresh transport per hop: no cross-hop connection reuse, proxy inheritance,
 		// cookie jar, implicit redirects, forwarded credentials or custom headers.
-		transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxResponseHeaderBytes: 64 * 1024, TLSHandshakeTimeout: fetchTimeout, ResponseHeaderTimeout: fetchTimeout,
+		transport := &http.Transport{
+			Proxy:                  nil,
+			DisableKeepAlives:      true,
+			DisableCompression:     true,
+			MaxResponseHeaderBytes: 64 * 1024,
+			TLSHandshakeTimeout:    fetchTimeout,
+			ResponseHeaderTimeout:  fetchTimeout,
 			DialContext: func(context.Context, string, string) (out net.Conn, err error) {
 				take.Do(func() { out = conn })
 				if out == nil {
@@ -375,7 +414,8 @@ func extractFetchHTML(ctx context.Context, root *html.Node) (string, error) {
 		}
 		if n.Type == html.ElementNode {
 			switch n.Data {
-			case "head", "script", "style", "noscript", "template", "svg", "math", "iframe", "object", "embed", "canvas", "audio", "video", "form", "input", "button", "select", "textarea":
+			case "head", "script", "style", "noscript", "template", "svg", "math", "iframe", "object",
+				"embed", "canvas", "audio", "video", "form", "input", "button", "select", "textarea":
 				return nil
 			}
 			for _, a := range n.Attr {

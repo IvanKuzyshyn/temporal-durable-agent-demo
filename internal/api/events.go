@@ -23,10 +23,41 @@ type eventEnvelope struct {
 }
 
 func metadataJSON(p storage.ConversationProjection, connected bool) map[string]any {
-	return map[string]any{"conversation": conversationJSON(p.Conversation), "activeTurn": p.ActiveTurn, "pendingApproval": p.PendingApproval, "policy": map[string]any{"revision": p.Conversation.PolicyRevision, "approvalAll": p.ApprovalToolset == chat.WebToolset, "toolsetVersion": p.ApprovalToolset}, "freshness": map[string]any{"source": "postgres_projection", "authoritative": false, "observedAt": time.Now().UTC(), "workflowConfirmedAt": nil}, "dispatcherConnected": connected}
+	return map[string]any{
+		"conversation":    conversationJSON(p.Conversation),
+		"activeTurn":      p.ActiveTurn,
+		"pendingApproval": p.PendingApproval,
+		"policy": map[string]any{
+			"revision":       p.Conversation.PolicyRevision,
+			"approvalAll":    p.ApprovalToolset == chat.WebToolset,
+			"toolsetVersion": p.ApprovalToolset,
+		},
+		"freshness": map[string]any{
+			"source":              "postgres_projection",
+			"authoritative":       false,
+			"observedAt":          time.Now().UTC(),
+			"workflowConfirmedAt": nil,
+		},
+		"dispatcherConnected": connected,
+	}
 }
 func messageJSON(m chat.MessageRecord) map[string]any {
-	return map[string]any{"entryId": m.EntryID, "conversationId": m.ConversationID, "turnId": m.TurnID, "role": m.Role, "text": m.Text, "attachmentIds": m.AttachmentIDs, "logicalStep": m.LogicalStep, "resultKind": m.ResultKind, "completionState": m.CompletionState, "context": m.Context, "turnStatus": m.TurnStatus, "turnReason": m.TurnReason, "sequence": m.Sequence, "createdAt": m.CreatedAt}
+	return map[string]any{
+		"entryId":         m.EntryID,
+		"conversationId":  m.ConversationID,
+		"turnId":          m.TurnID,
+		"role":            m.Role,
+		"text":            m.Text,
+		"attachmentIds":   m.AttachmentIDs,
+		"logicalStep":     m.LogicalStep,
+		"resultKind":      m.ResultKind,
+		"completionState": m.CompletionState,
+		"context":         m.Context,
+		"turnStatus":      m.TurnStatus,
+		"turnReason":      m.TurnReason,
+		"sequence":        m.Sequence,
+		"createdAt":       m.CreatedAt,
+	}
 }
 func (s *Server) events(w http.ResponseWriter, r *http.Request, id chat.ConversationID) {
 	if r.Method != "GET" {
@@ -108,7 +139,21 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, id chat.Conversa
 		for _, m := range v.History.Messages {
 			messages = append(messages, messageJSON(m))
 		}
-		return write(eventEnvelope{ID: strconv.FormatInt(v.Cursor, 10), ConversationID: id, Type: "snapshot", Data: map[string]any{"reset": reset, "metadata": metadataJSON(v.Projection, s.connected()), "messages": messages, "before": v.History.Before, "turns": v.Turns, "commands": v.Commands, "tools": v.Tools, "attempts": v.Attempts}})
+		return write(eventEnvelope{
+			ID:             strconv.FormatInt(v.Cursor, 10),
+			ConversationID: id,
+			Type:           "snapshot",
+			Data: map[string]any{
+				"reset":    reset,
+				"metadata": metadataJSON(v.Projection, s.connected()),
+				"messages": messages,
+				"before":   v.History.Before,
+				"turns":    v.Turns,
+				"commands": v.Commands,
+				"tools":    v.Tools,
+				"attempts": v.Attempts,
+			},
+		})
 	}
 	sendEvents := func() bool {
 		ctx, cancel := context.WithTimeout(r.Context(), s.config.RequestTimeout)

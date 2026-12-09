@@ -119,7 +119,11 @@ func (in CommandInput) Digest() (string, error) {
 			return "", ErrInvalid
 		}
 	case CommandDecide:
-		if hasMessage || p.ExpectedActiveTurnID != "" || !ValidID(p.ApprovalID) || !ValidHash(p.ActionHash) || (p.Decision != ApprovalOnce && p.Decision != ApprovalAll && p.Decision != ApprovalDeny) {
+		if hasMessage ||
+			p.ExpectedActiveTurnID != "" ||
+			!ValidID(p.ApprovalID) ||
+			!ValidHash(p.ActionHash) ||
+			(p.Decision != ApprovalOnce && p.Decision != ApprovalAll && p.Decision != ApprovalDeny) {
 			return "", ErrInvalid
 		}
 	case CommandRevoke:

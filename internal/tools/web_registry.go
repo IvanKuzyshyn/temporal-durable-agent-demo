@@ -32,11 +32,23 @@ func NewWebRegistry(adapters map[string]WebAdapter) *WebRegistry {
 }
 func (*WebRegistry) Definitions() []llm.ToolDefinition {
 	return []llm.ToolDefinition{
-		{Name: "web_fetch", Description: "Request approval to fetch a known public URL.", Parameters: json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}`)},
-		{Name: "file_upload", Description: "Request approval to analyse an already uploaded attachment with a specific instruction. Upload is not consent.", Parameters: json.RawMessage(`{"type":"object","properties":{"attachmentId":{"type":"string"},"instruction":{"type":"string"}},"required":["attachmentId","instruction"],"additionalProperties":false}`)},
+		{
+			Name:        "web_fetch",
+			Description: "Request approval to fetch a known public URL.",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}`),
+		},
+		{
+			Name: "file_upload",
+			Description: "Request approval to analyse an already uploaded attachment with a specific instruction. " +
+				"Upload is not consent.",
+			Parameters: json.RawMessage(`{"type":"object","properties":{"attachmentId":{"type":"string"},"instruction":{"type":"string"}},"required":["attachmentId","instruction"],"additionalProperties":false}`),
+		},
 	}
 }
-func WebDigest(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+func WebDigest(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
 func (*WebRegistry) Canonicalize(name string, raw json.RawMessage, checksum string) (chat.WebModelCall, error) {
 	out := chat.WebModelCall{Name: name}
 	if len(raw) > 8192 {
@@ -85,7 +97,11 @@ func (*WebRegistry) Canonicalize(name string, raw json.RawMessage, checksum stri
 		fields["url"] = u.String()
 		out.ContentRef = WebDigest([]byte(u.String()))
 	case "file_upload":
-		if len(fields) != 2 || !chat.ValidID(fields["attachmentId"]) || strings.TrimSpace(fields["instruction"]) == "" || len(fields["instruction"]) > 4096 || !chat.ValidHash(checksum) {
+		if len(fields) != 2 ||
+			!chat.ValidID(fields["attachmentId"]) ||
+			strings.TrimSpace(fields["instruction"]) == "" ||
+			len(fields["instruction"]) > 4096 ||
+			!chat.ValidHash(checksum) {
 			return out, chat.ErrInvalid
 		}
 		out.ContentRef = checksum

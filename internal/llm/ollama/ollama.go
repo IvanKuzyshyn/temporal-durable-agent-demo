@@ -104,7 +104,9 @@ func (m *Model) Chat(ctx context.Context, req llm.Request, emit func(llm.Delta) 
 		if err != nil {
 			return llm.Response{}, err
 		}
-		if req.ContextWindow > 16384 || req.ContextWindow <= 0 || req.MaxOutputTokens <= 0 || req.MaxOutputTokens > 2000 || cost > 12000 || cost+req.MaxOutputTokens+2384 > req.ContextWindow {
+		if req.ContextWindow > 16384 || req.ContextWindow <= 0 ||
+			req.MaxOutputTokens <= 0 || req.MaxOutputTokens > 2000 ||
+			cost > 12000 || cost+req.MaxOutputTokens+2384 > req.ContextWindow {
 			return llm.Response{}, &InvalidRequestError{fmt.Errorf("text input budget exceeded")}
 		}
 		if err = m.checkProfileIdentity(ctx, req.Model); err != nil {
