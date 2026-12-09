@@ -12,7 +12,14 @@ func receiptJSON(a chat.CommandReceipt) map[string]any {
 	if a.TurnID != "" {
 		turn = a.TurnID
 	}
-	return map[string]any{"commandId": a.CommandID, "turnId": turn, "payloadDigest": a.PayloadDigest, "dispatchState": a.DispatchState, "resultState": a.ResultState, "result": a.Result}
+	return map[string]any{
+		"commandId":     a.CommandID,
+		"turnId":        turn,
+		"payloadDigest": a.PayloadDigest,
+		"dispatchState": a.DispatchState,
+		"resultState":   a.ResultState,
+		"result":        a.Result,
+	}
 }
 func (s *Server) command(w http.ResponseWriter, r *http.Request, id chat.ConversationID, path []string) {
 	var kind chat.CommandKind
@@ -55,7 +62,20 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request, id chat.Convers
 		fail(w, 413, "prompt_too_large")
 		return
 	}
-	command := chat.CommandInput{RequestID: in.RequestID, ConversationID: id, PayloadDigest: in.PayloadDigest, Kind: kind, Payload: chat.CommandPayload{Text: in.Text, AttachmentIDs: in.AttachmentIDs, ExpectedActiveTurnID: in.ExpectedActiveTurnID, ApprovalID: approvalID, ActionHash: in.ActionHash, Decision: in.Decision}}
+	command := chat.CommandInput{
+		RequestID:      in.RequestID,
+		ConversationID: id,
+		PayloadDigest:  in.PayloadDigest,
+		Kind:           kind,
+		Payload: chat.CommandPayload{
+			Text:                 in.Text,
+			AttachmentIDs:        in.AttachmentIDs,
+			ExpectedActiveTurnID: in.ExpectedActiveTurnID,
+			ApprovalID:           approvalID,
+			ActionHash:           in.ActionHash,
+			Decision:             in.Decision,
+		},
+	}
 	if _, err := command.Digest(); err != nil {
 		storageError(w, err)
 		return

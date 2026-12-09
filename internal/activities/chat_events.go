@@ -40,7 +40,15 @@ func chatDeltas(ctx context.Context, repo ChatRepository, ref chat.TurnRef, atte
 		raw, _ := json.Marshal(map[string]any{"text": t, "bounded": b})
 		c, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 		defer cancel()
-		_ = writer.AppendEvent(c, chat.Event{ID: uuid.NewString(), ConversationID: ref.ConversationID, TurnID: ref.TurnID, LogicalStep: ref.Step, Attempt: attempt, Type: "message.delta", Payload: raw})
+		_ = writer.AppendEvent(c, chat.Event{
+			ID:             uuid.NewString(),
+			ConversationID: ref.ConversationID,
+			TurnID:         ref.TurnID,
+			LogicalStep:    ref.Step,
+			Attempt:        attempt,
+			Type:           "message.delta",
+			Payload:        raw,
+		})
 	}
 	go func() {
 		defer close(joined)

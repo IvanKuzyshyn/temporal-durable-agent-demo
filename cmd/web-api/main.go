@@ -26,7 +26,11 @@ import (
 )
 
 func loadConfig(getenv func(string) string) (api.Config, *pgxpool.Config, error) {
-	cfg := api.Config{ListenAddress: getenv("WEBCHAT_API_LISTEN"), BrowserOrigin: getenv("WEBCHAT_BROWSER_ORIGIN"), ProxySecret: getenv("WEBCHAT_PROXY_SECRET")}
+	cfg := api.Config{
+		ListenAddress: getenv("WEBCHAT_API_LISTEN"),
+		BrowserOrigin: getenv("WEBCHAT_BROWSER_ORIGIN"),
+		ProxySecret:   getenv("WEBCHAT_PROXY_SECRET"),
+	}
 	if getenv("WEBCHAT_EXECUTION_BACKEND") != "" {
 		return cfg, nil, errors.New("execution backend selection is unsupported; API uses Temporal")
 	}
@@ -137,7 +141,14 @@ func run() error {
 	if err != nil {
 		return errors.New("cannot bind private API loopback address")
 	}
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      35 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 * 1024,
+	}
 	log.Printf("private API listening on %s; durable queue and supervised Temporal dispatch enabled", cfg.ListenAddress)
 	return supervise(ctx, func(runCtx context.Context) error { return serve(runCtx, server, listener) }, func(runCtx context.Context) error {
 		reconciling.Store(true)

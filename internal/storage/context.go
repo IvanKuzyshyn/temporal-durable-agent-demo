@@ -20,7 +20,18 @@ const completedContext = ` FROM turns t JOIN messages u ON u.turn_id=t.id AND u.
 
 func readSummary(ctx context.Context, tx pgx.Tx, c chat.ConversationID, version int64) (*chat.Summary, error) {
 	var s chat.Summary
-	err := tx.QueryRow(ctx, `SELECT id::text,conversation_id::text,version,covered_sequence,text,model,budget FROM conversation_summaries WHERE conversation_id=$1 AND ($2::bigint=0 OR version=$2) ORDER BY version DESC LIMIT 1`, c, version).Scan(&s.ID, &s.ConversationID, &s.Version, &s.CoveredSequence, &s.Text, &s.Model, &s.Budget)
+	err := tx.QueryRow(ctx, `SELECT id::text,conversation_id::text,version,covered_sequence,text,model,budget
+ FROM conversation_summaries
+ WHERE conversation_id=$1 AND ($2::bigint=0 OR version=$2)
+ ORDER BY version DESC LIMIT 1`, c, version).Scan(
+		&s.ID,
+		&s.ConversationID,
+		&s.Version,
+		&s.CoveredSequence,
+		&s.Text,
+		&s.Model,
+		&s.Budget,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -28,7 +39,10 @@ func readSummary(ctx context.Context, tx pgx.Tx, c chat.ConversationID, version 
 }
 func (r *Repository) LoadContext(ctx context.Context, ref chat.TurnRef) (out chat.ContextHistory, err error) {
 	err = r.withConversation(ctx, ref.ConversationID, func(tx pgx.Tx) error {
-		if e := tx.QueryRow(ctx, `SELECT v.model FROM conversations v JOIN turns t ON t.conversation_id=v.id WHERE v.id=$1 AND t.id=$2`, ref.ConversationID, ref.TurnID).Scan(&out.Model); e != nil {
+		if e := tx.QueryRow(ctx, `SELECT v.model
+ FROM conversations v
+ JOIN turns t ON t.conversation_id=v.id
+ WHERE v.id=$1 AND t.id=$2`, ref.ConversationID, ref.TurnID).Scan(&out.Model); e != nil {
 			return e
 		}
 		var e error
@@ -83,7 +97,19 @@ func (r *Repository) LoadContext(ctx context.Context, ref chat.TurnRef) (out cha
 				// Prompt/attachment provenance is persisted metadata, not authorization to
 				// read originals. Preserve it for completed replacement turns too.
 				var provenance []byte
-				e = tx.QueryRow(ctx, `SELECT jsonb_build_object('attachmentIds',coalesce((SELECT jsonb_agg(ma.attachment_id ORDER BY ma.ordinal) FROM messages m JOIN message_attachments ma ON ma.entry_id=m.entry_id WHERE m.turn_id=t.id AND m.result_kind='prompt'),'[]'::jsonb),'replacementTarget',t.replacement_target,'originalPrompt',(SELECT text FROM messages WHERE turn_id=t.replacement_target AND result_kind='prompt'),'originalAttachmentIds',coalesce((SELECT jsonb_agg(ma.attachment_id ORDER BY ma.ordinal) FROM messages m JOIN message_attachments ma ON ma.entry_id=m.entry_id WHERE m.turn_id=t.replacement_target AND m.result_kind='prompt'),'[]'::jsonb)) FROM turns t WHERE t.id=$1`, i.turn).Scan(&provenance)
+				e = tx.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'attachmentIds',coalesce((SELECT jsonb_agg(ma.attachment_id ORDER BY ma.ordinal)
+ FROM messages m
+ JOIN message_attachments ma ON ma.entry_id=m.entry_id
+ WHERE m.turn_id=t.id AND m.result_kind='prompt'),'[]'::jsonb),
+ 'replacementTarget',t.replacement_target,
+ 'originalPrompt',(SELECT text FROM messages WHERE turn_id=t.replacement_target AND result_kind='prompt'),
+ 'originalAttachmentIds',coalesce((SELECT jsonb_agg(ma.attachment_id ORDER BY ma.ordinal)
+ FROM messages m
+ JOIN message_attachments ma ON ma.entry_id=m.entry_id
+ WHERE m.turn_id=t.replacement_target AND m.result_kind='prompt'),'[]'::jsonb))
+ FROM turns t
+ WHERE t.id=$1`, i.turn).Scan(&provenance)
 				if e != nil {
 					return e
 				}
@@ -104,10 +130,17 @@ func (r *Repository) LoadContext(ctx context.Context, ref chat.TurnRef) (out cha
 					continue
 				}
 				var n int
-				if e = tx.QueryRow(ctx, `SELECT count(*) FROM tool_calls WHERE conversation_id=$1 AND turn_id=$2 AND status='completed' AND authorized_scope IS NOT NULL`, ref.ConversationID, i.turn).Scan(&n); e != nil {
+				if e = tx.QueryRow(ctx, `SELECT count(*)
+ FROM tool_calls
+ WHERE conversation_id=$1 AND turn_id=$2 AND status='completed' AND authorized_scope IS NOT NULL`,
+					ref.ConversationID, i.turn,
+				).Scan(&n); e != nil {
 					return e
 				}
-				results, e := tx.Query(ctx, `SELECT result FROM tool_calls WHERE conversation_id=$1 AND turn_id=$2 AND status='completed' AND authorized_scope IS NOT NULL ORDER BY logical_key,id LIMIT 4`, ref.ConversationID, i.turn)
+				results, e := tx.Query(ctx, `SELECT result
+ FROM tool_calls
+ WHERE conversation_id=$1 AND turn_id=$2 AND status='completed' AND authorized_scope IS NOT NULL
+ ORDER BY logical_key,id LIMIT 4`, ref.ConversationID, i.turn)
 				if e != nil {
 					return e
 				}
@@ -152,7 +185,11 @@ func (r *Repository) CommitContextSummary(ctx context.Context, w chat.ContextSum
 	metadata["ownerAttemptId"], _ = json.Marshal(w.AttemptID)
 	s.Budget, _ = json.Marshal(metadata)
 	s.Budget, _ = canonicalJSON(s.Budget)
-	if !chat.ValidID(w.AttemptID) || s.ConversationID != w.ConversationID || s.Version != w.PreviousVersion+1 || s.CoveredSequence <= w.PreviousBoundary || len(w.Sequences) == 0 || len(w.Sequences) > 64 || s.CoveredSequence != w.Sequences[len(w.Sequences)-1] || s.ID != chat.LogicalID(chat.TurnID(w.ConversationID), fmt.Sprintf("context-summary/%d", s.Version)) || !utf8.ValidString(s.Text) || strings.TrimSpace(s.Text) == "" || modelcontext.SummaryTextBound(s.Text) > 1500 {
+	if !chat.ValidID(w.AttemptID) || s.ConversationID != w.ConversationID || s.Version != w.PreviousVersion+1 ||
+		s.CoveredSequence <= w.PreviousBoundary || len(w.Sequences) == 0 || len(w.Sequences) > 64 ||
+		s.CoveredSequence != w.Sequences[len(w.Sequences)-1] ||
+		s.ID != chat.LogicalID(chat.TurnID(w.ConversationID), fmt.Sprintf("context-summary/%d", s.Version)) ||
+		!utf8.ValidString(s.Text) || strings.TrimSpace(s.Text) == "" || modelcontext.SummaryTextBound(s.Text) > 1500 {
 		return out, chat.ErrInvalid
 	}
 	err = r.withConversation(ctx, w.ConversationID, func(tx pgx.Tx) error {
@@ -210,13 +247,22 @@ func (r *Repository) CommitContextSummary(ctx context.Context, w chat.ContextSum
 			return ErrConflict
 		}
 		var owns bool
-		if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM model_steps s JOIN turns t ON t.id=s.turn_id WHERE s.id=$1 AND s.conversation_id=$2 AND s.turn_id=$3 AND s.logical_step=$4 AND s.status='running' AND t.status IN ('queued','running') AND NOT t.model_invocations_closed AND EXISTS(SELECT 1 FROM chat_model_invocations i WHERE i.turn_id=t.id AND i.cleanup_confirmed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM model_steps n WHERE n.turn_id=s.turn_id AND n.logical_step=s.logical_step AND n.attempt>s.attempt))`, w.AttemptID, w.ConversationID, w.TurnID, w.Step).Scan(&owns); e != nil {
+		if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1
+ FROM model_steps s
+ JOIN turns t ON t.id=s.turn_id
+ WHERE s.id=$1 AND s.conversation_id=$2 AND s.turn_id=$3 AND s.logical_step=$4 AND s.status='running'
+ AND t.status IN ('queued','running') AND NOT t.model_invocations_closed
+ AND EXISTS(SELECT 1 FROM chat_model_invocations i WHERE i.turn_id=t.id AND i.cleanup_confirmed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM model_steps n WHERE n.turn_id=s.turn_id AND n.logical_step=s.logical_step AND n.attempt>s.attempt))`,
+			w.AttemptID, w.ConversationID, w.TurnID, w.Step,
+		).Scan(&owns); e != nil {
 			return e
 		}
 		if !owns {
 			return ErrStaleChatAttempt
 		}
-		rows, e := tx.Query(ctx, `SELECT a.sequence`+completedContext+` AND a.sequence>$3 AND a.sequence<=$4 ORDER BY a.sequence`, w.ConversationID, w.TurnID, boundary, s.CoveredSequence)
+		rows, e := tx.Query(ctx, `SELECT a.sequence`+completedContext+` AND a.sequence>$3 AND a.sequence<=$4
+ ORDER BY a.sequence`, w.ConversationID, w.TurnID, boundary, s.CoveredSequence)
 		if e != nil {
 			return e
 		}
@@ -243,14 +289,18 @@ func (r *Repository) CommitContextSummary(ctx context.Context, w chat.ContextSum
 			Exchanges        int   `json:"exchanges"`
 			SourceLimited    bool  `json:"sourceLimited"`
 		}
-		if json.Unmarshal(s.Budget, &meta) != nil || meta.PreviousVersion != version || meta.PreviousBoundary != boundary || meta.Exchanges != previousCount+len(actual) || !meta.SourceLimited {
+		if json.Unmarshal(s.Budget, &meta) != nil || meta.PreviousVersion != version || meta.PreviousBoundary != boundary ||
+			meta.Exchanges != previousCount+len(actual) || !meta.SourceLimited {
 			return ErrConflict
 		}
 		hash, e := digest(s)
 		if e != nil {
 			return e
 		}
-		_, e = tx.Exec(ctx, `INSERT INTO conversation_summaries(id,conversation_id,version,covered_sequence,text,model,budget,payload_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.ID, s.ConversationID, s.Version, s.CoveredSequence, s.Text, s.Model, []byte(s.Budget), hash)
+		_, e = tx.Exec(ctx, `INSERT INTO conversation_summaries(id,conversation_id,version,covered_sequence,text,model,budget,payload_digest)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			s.ID, s.ConversationID, s.Version, s.CoveredSequence, s.Text, s.Model, []byte(s.Budget), hash,
+		)
 		out = s
 		return e
 	})

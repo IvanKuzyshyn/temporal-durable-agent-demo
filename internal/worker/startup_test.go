@@ -122,7 +122,10 @@ func (w *countedWorker) Start() error {
 	defer w.returns.Add(1)
 	return w.Worker.Start()
 }
-func (w *countedWorker) Stop() { w.Worker.Stop(); w.stops.Add(1) }
+func (w *countedWorker) Stop() {
+	w.Worker.Stop()
+	w.stops.Add(1)
+}
 
 func awaitStartup(t *testing.T, ch <-chan struct{}, what string) {
 	t.Helper()

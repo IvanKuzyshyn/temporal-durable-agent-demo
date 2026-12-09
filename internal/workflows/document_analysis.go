@@ -14,7 +14,14 @@ func DocumentAnalysisWorkflow(ctx workflow.Context, in chat.DocumentAnalysisInpu
 	if !in.Valid() || workflow.GetInfo(ctx).WorkflowExecution.ID != in.ChildID() {
 		return result, temporal.NewNonRetryableApplicationError("invalid document scope", "InvalidRequest", nil)
 	}
-	opts := workflow.ActivityOptions{TaskQueue: WebDocumentsQueue, StartToCloseTimeout: 3 * time.Minute, ScheduleToCloseTimeout: 10 * time.Minute, HeartbeatTimeout: 15 * time.Second, WaitForCancellation: true, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 2, InitialInterval: time.Second}}
+	opts := workflow.ActivityOptions{
+		TaskQueue:              WebDocumentsQueue,
+		StartToCloseTimeout:    3 * time.Minute,
+		ScheduleToCloseTimeout: 10 * time.Minute,
+		HeartbeatTimeout:       15 * time.Second,
+		WaitForCancellation:    true,
+		RetryPolicy:            &temporal.RetryPolicy{MaximumAttempts: 2, InitialInterval: time.Second},
+	}
 	work, cancel := workflow.WithCancel(workflow.WithActivityOptions(ctx, opts))
 	defer cancel()
 	join, _ := workflow.NewDisconnectedContext(ctx)

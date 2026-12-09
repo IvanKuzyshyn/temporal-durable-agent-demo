@@ -196,7 +196,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if connected {
 				status = "connected"
 			}
-			respond(w, code, map[string]any{"alive": true, "storageReady": dbOK, "acceptingCommands": dbOK, "dispatcher": status, "workersPolling": polling, "reconciliationReady": reconciling})
+			respond(w, code, map[string]any{
+				"alive":               true,
+				"storageReady":        dbOK,
+				"acceptingCommands":   dbOK,
+				"dispatcher":          status,
+				"workersPolling":      polling,
+				"reconciliationReady": reconciling,
+			})
 			return
 		case "models":
 			if r.Method != "GET" {
@@ -205,7 +212,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			models := []any{}
 			for _, id := range chat.EnabledModels() {
-				models = append(models, map[string]any{"id": id, "default": id == "qwen3.5:9b", "availability": "unknown", "capabilities": map[string]any{"text": "unverified", "tools": "unverified", "images": "unverified", "imageAdmissionQualified": false}})
+				models = append(models, map[string]any{
+					"id":           id,
+					"default":      id == "qwen3.5:9b",
+					"availability": "unknown",
+					"capabilities": map[string]any{
+						"text":                    "unverified",
+						"tools":                   "unverified",
+						"images":                  "unverified",
+						"imageAdmissionQualified": false,
+					},
+				})
 			}
 			respond(w, 200, map[string]any{"models": models})
 			return

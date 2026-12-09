@@ -27,5 +27,8 @@ func startStreamHeartbeats(ctx context.Context, beat func()) func() {
 		}
 	}()
 	var once sync.Once
-	return func() { once.Do(func() { close(done) }); <-exited }
+	return func() {
+		once.Do(func() { close(done) })
+		<-exited
+	}
 }

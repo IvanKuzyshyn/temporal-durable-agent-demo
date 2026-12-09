@@ -283,7 +283,16 @@ func (s *Store) Put(ctx context.Context, c chat.ConversationID, in io.Reader, m 
 		return a, e
 	}
 	h := sha256.Sum256(b)
-	a = chat.Attachment{ID: id, ConversationID: c, OriginalName: name, MediaType: media, Size: n, Checksum: hex.EncodeToString(h[:]), StorageKey: dir + "/original", Status: "staged"}
+	a = chat.Attachment{
+		ID:             id,
+		ConversationID: c,
+		OriginalName:   name,
+		MediaType:      media,
+		Size:           n,
+		Checksum:       hex.EncodeToString(h[:]),
+		StorageKey:     dir + "/original",
+		Status:         "staged",
+	}
 	manifest, _ := json.Marshal(a)
 	if e = s.write(dir+"/manifest.json", manifest, ownership.PublicationID); e != nil {
 		return a, e
@@ -323,7 +332,12 @@ func (r *contextReader) Read(p []byte) (int, error) {
 	return r.r.Read(p)
 }
 func validObject(a chat.Attachment) bool {
-	return chat.ValidID(string(a.ID)) && chat.ValidID(string(a.ConversationID)) && chat.ValidHash(a.Checksum) && a.StorageKey == string(a.ID)+"/original" && a.Size >= 0 && a.Size <= MaxBytes
+	return chat.ValidID(string(a.ID)) &&
+		chat.ValidID(string(a.ConversationID)) &&
+		chat.ValidHash(a.Checksum) &&
+		a.StorageKey == string(a.ID)+"/original" &&
+		a.Size >= 0 &&
+		a.Size <= MaxBytes
 }
 func (s *Store) readOriginal(a chat.Attachment) ([]byte, error) {
 	if !validObject(a) {

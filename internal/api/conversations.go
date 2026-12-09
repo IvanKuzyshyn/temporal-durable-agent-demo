@@ -10,7 +10,16 @@ import (
 )
 
 func conversationJSON(c chat.Conversation) map[string]any {
-	return map[string]any{"id": c.ID, "title": c.Title, "model": c.Model, "workflowId": c.WorkflowID, "lifecycle": c.Lifecycle, "policyRevision": c.PolicyRevision, "createdAt": c.CreatedAt, "updatedAt": c.UpdatedAt}
+	return map[string]any{
+		"id":             c.ID,
+		"title":          c.Title,
+		"model":          c.Model,
+		"workflowId":     c.WorkflowID,
+		"lifecycle":      c.Lifecycle,
+		"policyRevision": c.PolicyRevision,
+		"createdAt":      c.CreatedAt,
+		"updatedAt":      c.UpdatedAt,
+	}
 }
 func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {

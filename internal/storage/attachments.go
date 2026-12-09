@@ -45,21 +45,38 @@ func authorizeAttachment(ctx context.Context, q interface {
 func (r *Repository) AuthorizeAttachment(ctx context.Context, s chat.ApprovalScope, id chat.AttachmentID) error {
 	return authorizeAttachment(ctx, r.pool, s, id)
 }
-func (r *Repository) ReadAttachmentExtraction(ctx context.Context, c chat.ConversationID, id chat.AttachmentID) (chat.ExtractedDocument, error) {
+func (r *Repository) ReadAttachmentExtraction(
+	ctx context.Context,
+	c chat.ConversationID,
+	id chat.AttachmentID,
+) (chat.ExtractedDocument, error) {
 	var out chat.ExtractedDocument
 	var raw []byte
-	e := r.pool.QueryRow(ctx, "SELECT extraction_result FROM attachments WHERE conversation_id=$1 AND id=$2 AND extraction_result IS NOT NULL", c, id).Scan(&raw)
+	e := r.pool.QueryRow(
+		ctx,
+		"SELECT extraction_result FROM attachments WHERE conversation_id=$1 AND id=$2 AND extraction_result IS NOT NULL",
+		c,
+		id,
+	).Scan(&raw)
 	if e == nil {
 		e = json.Unmarshal(raw, &out)
 	}
 	return out, dbError(e)
 }
-func (r *Repository) SaveAttachmentExtraction(ctx context.Context, s chat.ApprovalScope, id chat.AttachmentID, d chat.ExtractedDocument) error {
-	if !utf8.ValidString(d.Text) || strings.ContainsRune(d.Text, 0) || utf8.RuneCountInString(d.Text) > 200000 || len(d.Reason) > 128 || d.Pages < 0 || len(d.Sections) > 100 || (d.Status != "completed" && d.Status != "unsupported") {
+func (r *Repository) SaveAttachmentExtraction(
+	ctx context.Context,
+	s chat.ApprovalScope,
+	id chat.AttachmentID,
+	d chat.ExtractedDocument,
+) error {
+	if !utf8.ValidString(d.Text) || strings.ContainsRune(d.Text, 0) || utf8.RuneCountInString(d.Text) > 200000 ||
+		len(d.Reason) > 128 || d.Pages < 0 || len(d.Sections) > 100 ||
+		(d.Status != "completed" && d.Status != "unsupported") {
 		return chat.ErrInvalid
 	}
 	for _, section := range d.Sections {
-		if section.Start < 0 || section.End < section.Start || section.End > utf8.RuneCountInString(d.Text) || section.Page < 0 || section.Page > 100 {
+		if section.Start < 0 || section.End < section.Start || section.End > utf8.RuneCountInString(d.Text) ||
+			section.Page < 0 || section.Page > 100 {
 			return chat.ErrInvalid
 		}
 	}
@@ -71,7 +88,11 @@ func (r *Repository) SaveAttachmentExtraction(ctx context.Context, s chat.Approv
 		if e := authorizeAttachment(ctx, tx, s, id); e != nil {
 			return e
 		}
-		tag, e := tx.Exec(ctx, `UPDATE attachments SET extraction_result=$3,extracted_text=$4,extraction_status=$5 WHERE conversation_id=$1 AND id=$2 AND (extraction_result IS NULL OR extraction_result=$3::jsonb)`, s.ConversationID, id, raw, d.Text, d.Status)
+		tag, e := tx.Exec(ctx, `UPDATE attachments
+ SET extraction_result=$3,extracted_text=$4,extraction_status=$5
+ WHERE conversation_id=$1 AND id=$2 AND (extraction_result IS NULL OR extraction_result=$3::jsonb)`,
+			s.ConversationID, id, raw, d.Text, d.Status,
+		)
 		if e == nil && tag.RowsAffected() != 1 {
 			return ErrConflict
 		}

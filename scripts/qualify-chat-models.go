@@ -108,22 +108,43 @@ type result struct {
 }
 
 func request(model, kind string, img []byte) chatRequest {
-	r := chatRequest{Model: model, Stream: true, Messages: []message{{Role: "user", Content: "Say hello and then explain in two sentences why the sky looks blue."}}}
+	r := chatRequest{
+		Model:    model,
+		Stream:   true,
+		Messages: []message{{Role: "user", Content: "Say hello and then explain in two sentences why the sky looks blue."}},
+	}
 	r.Options.NumCtx = 16384
 	r.Options.NumPredict = 2000
 	switch kind {
 	case "tools":
 		r.Messages[0].Content = "Call web_fetch with url https://example.com/ now. Do not answer in prose."
-		r.Tools = []any{map[string]any{"type": "function", "function": map[string]any{"name": "web_fetch", "description": "Fetch a public web page by URL", "parameters": map[string]any{"type": "object", "properties": map[string]any{"url": map[string]any{"type": "string", "enum": []string{"https://example.com/"}}}, "required": []string{"url"}, "additionalProperties": false}}}}
+		r.Tools = []any{map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "web_fetch",
+				"description": "Fetch a public web page by URL",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"url": map[string]any{"type": "string", "enum": []string{"https://example.com/"}},
+					},
+					"required":             []string{"url"},
+					"additionalProperties": false,
+				},
+			},
+		}}
 	case "context":
-		r.Messages[0].Content = "The secret code is orchid-731. Remember it.\n" + strings.Repeat("x ", 11000) + "\nWhat is the secret code at the beginning? Return only that code."
+		r.Messages[0].Content = "The secret code is orchid-731. Remember it.\n" +
+			strings.Repeat("x ", 11000) +
+			"\nWhat is the secret code at the beginning? Return only that code."
 	case "image", "image-control":
 		r.Messages[0].Content = "Translate the text visible in this image into English. Return only the translation."
 		if kind == "image" {
 			r.Messages[0].Images = [][]byte{img}
 		}
 	case "cancel":
-		r.Messages[0].Content = "Write a very long numbered list of 1000 different animals with a sentence about each. Keep going until all 1000 are listed."
+		r.Messages[0].Content = "Write a very long numbered list of 1000 different animals with a sentence about each. " +
+			"Keep going until all 1000 are listed."
 	}
 	return r
 }

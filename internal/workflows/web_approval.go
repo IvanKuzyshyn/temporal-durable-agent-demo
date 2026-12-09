@@ -17,7 +17,9 @@ const (
 )
 
 func registeredWebScope(s chat.ApprovalScope) bool {
-	return s.ToolsetVersion == chat.WebToolset && s.ToolVersion == "1" && (s.ToolName == "web_fetch" || s.ToolName == "file_upload") && chat.ValidHash(s.ActionHash) && chat.ValidHash(s.ContentRef) && chat.ValidID(s.ToolCallID) && s.PolicyRevision >= 0
+	return s.ToolsetVersion == chat.WebToolset && s.ToolVersion == "1" &&
+		(s.ToolName == "web_fetch" || s.ToolName == "file_upload") && chat.ValidHash(s.ActionHash) &&
+		chat.ValidHash(s.ContentRef) && chat.ValidID(s.ToolCallID) && s.PolicyRevision >= 0
 }
 func (s *WebSessionState) decideWeb(c chat.CommandIdentity, now time.Time) chat.AdmissionResult {
 	reject := chat.AdmissionResult{State: "rejected", Code: "invalid_approval"}
@@ -29,7 +31,8 @@ func (s *WebSessionState) decideWeb(c chat.CommandIdentity, now time.Time) chat.
 		return chat.AdmissionResult{State: "accepted", PolicyRevision: s.Policy.Revision}
 	}
 	p := s.PendingApproval
-	if p == nil || s.Control != nil || s.ActiveTurn != p.Scope.TurnID || p.ID != c.ApprovalID || p.Scope.ActionHash != c.ActionHash || p.Decision != "" {
+	if p == nil || s.Control != nil || s.ActiveTurn != p.Scope.TurnID || p.ID != c.ApprovalID ||
+		p.Scope.ActionHash != c.ActionHash || p.Decision != "" {
 		return reject
 	}
 	if !now.Before(p.Deadline) {
@@ -78,7 +81,11 @@ func (s *WebSessionState) webBatch(ctx, turnCtx, join workflow.Context, model st
 			if p.Scope != a.Scope {
 				return temporal.NewNonRetryableApplicationError("unbound pending approval", "InvalidRequest", nil)
 			}
-			if err := workflow.ExecuteActivity(webStorageContext(ctx), WebApprovalActivity, chat.WebApprovalRecord{Approval: *p, Outcome: a.Outcome}).Get(ctx, nil); err != nil {
+			if err := workflow.ExecuteActivity(
+				webStorageContext(ctx),
+				WebApprovalActivity,
+				chat.WebApprovalRecord{Approval: *p, Outcome: a.Outcome},
+			).Get(ctx, nil); err != nil {
 				return err
 			}
 			s.PendingApproval = nil
@@ -90,17 +97,30 @@ func (s *WebSessionState) webBatch(ctx, turnCtx, join workflow.Context, model st
 			} else {
 				if s.PendingApproval == nil {
 					a.Scope.PolicyRevision = s.Policy.Revision
-					s.PendingApproval = &chat.WebApproval{ID: chat.LogicalID(s.ActiveTurn, "approval/"+a.Scope.ToolCallID+"/"+strconv.FormatInt(s.Policy.Revision, 10)), Scope: a.Scope, Deadline: workflow.Now(ctx).Add(24 * time.Hour)}
+					s.PendingApproval = &chat.WebApproval{
+						ID: chat.LogicalID(
+							s.ActiveTurn,
+							"approval/"+a.Scope.ToolCallID+"/"+strconv.FormatInt(s.Policy.Revision, 10),
+						),
+						Scope:    a.Scope,
+						Deadline: workflow.Now(ctx).Add(24 * time.Hour),
+					}
 				}
 				p := s.PendingApproval
 				if p.Scope != a.Scope {
 					return temporal.NewNonRetryableApplicationError("unbound pending approval", "InvalidRequest", nil)
 				}
 				s.Status = "awaiting_approval"
-				if err := workflow.ExecuteActivity(webStorageContext(ctx), WebApprovalActivity, chat.WebApprovalRecord{Approval: *p}).Get(ctx, nil); err != nil {
+				if err := workflow.ExecuteActivity(
+					webStorageContext(ctx),
+					WebApprovalActivity,
+					chat.WebApprovalRecord{Approval: *p},
+				).Get(ctx, nil); err != nil {
 					return err
 				}
-				_, err := workflow.AwaitWithTimeout(turnCtx, p.Deadline.Sub(workflow.Now(ctx)), func() bool { return p.Decision != "" || p.Scope.PolicyRevision != s.Policy.Revision || pause() })
+				_, err := workflow.AwaitWithTimeout(turnCtx, p.Deadline.Sub(workflow.Now(ctx)), func() bool {
+					return p.Decision != "" || p.Scope.PolicyRevision != s.Policy.Revision || pause()
+				})
 				if s.Control != nil {
 					return nil
 				}
@@ -127,7 +147,11 @@ func (s *WebSessionState) webBatch(ctx, turnCtx, join workflow.Context, model st
 				case p.Decision == chat.ApprovalDeny:
 					a.Outcome = "denied"
 				case p.Scope.PolicyRevision != s.Policy.Revision:
-					if err = workflow.ExecuteActivity(webStorageContext(ctx), WebApprovalActivity, chat.WebApprovalRecord{Approval: *p, Outcome: "revoked"}).Get(ctx, nil); err != nil {
+					if err = workflow.ExecuteActivity(
+						webStorageContext(ctx),
+						WebApprovalActivity,
+						chat.WebApprovalRecord{Approval: *p, Outcome: "revoked"},
+					).Get(ctx, nil); err != nil {
 						return err
 					}
 					s.PendingApproval = nil
@@ -135,7 +159,11 @@ func (s *WebSessionState) webBatch(ctx, turnCtx, join workflow.Context, model st
 				default:
 					a.Outcome = "expired"
 				}
-				if err = workflow.ExecuteActivity(webStorageContext(ctx), WebApprovalActivity, chat.WebApprovalRecord{Approval: *p, Outcome: a.Outcome}).Get(ctx, nil); err != nil {
+				if err = workflow.ExecuteActivity(
+					webStorageContext(ctx),
+					WebApprovalActivity,
+					chat.WebApprovalRecord{Approval: *p, Outcome: a.Outcome},
+				).Get(ctx, nil); err != nil {
 					return err
 				}
 				s.PendingApproval = nil
@@ -150,15 +178,36 @@ func (s *WebSessionState) webBatch(ctx, turnCtx, join workflow.Context, model st
 		return nil
 	}
 	futures := make([]workflow.Future, 0, len(s.Batch))
-	opts := workflow.ActivityOptions{TaskQueue: WebAgentsQueue, StartToCloseTimeout: time.Minute, ScheduleToCloseTimeout: 3 * time.Minute, HeartbeatTimeout: 15 * time.Second, WaitForCancellation: true, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 2, InitialInterval: time.Second}}
+	opts := workflow.ActivityOptions{
+		TaskQueue:              WebAgentsQueue,
+		StartToCloseTimeout:    time.Minute,
+		ScheduleToCloseTimeout: 3 * time.Minute,
+		HeartbeatTimeout:       15 * time.Second,
+		WaitForCancellation:    true,
+		RetryPolicy:            &temporal.RetryPolicy{MaximumAttempts: 2, InitialInterval: time.Second},
+	}
 	for _, a := range s.Batch {
 		if a.Outcome == "authorized" {
 			if a.Scope.ToolName == "file_upload" {
 				in := chat.DocumentAnalysisInput{Scope: a.Scope, Model: model, Budget: chat.DefaultDocumentBudget()}
-				child := workflow.WithChildOptions(turnCtx, workflow.ChildWorkflowOptions{WorkflowID: in.ChildID(), TaskQueue: WebDocumentsQueue, WorkflowExecutionTimeout: 15 * time.Minute, WaitForCancellation: true, ParentClosePolicy: enumspb.PARENT_CLOSE_POLICY_REQUEST_CANCEL, WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE})
+				child := workflow.WithChildOptions(turnCtx, workflow.ChildWorkflowOptions{
+					WorkflowID:               in.ChildID(),
+					TaskQueue:                WebDocumentsQueue,
+					WorkflowExecutionTimeout: 15 * time.Minute,
+					WaitForCancellation:      true,
+					ParentClosePolicy:        enumspb.PARENT_CLOSE_POLICY_REQUEST_CANCEL,
+					WorkflowIDReusePolicy:    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+				})
 				futures = append(futures, workflow.ExecuteChildWorkflow(child, DocumentAnalysisName, in))
 			} else {
-				futures = append(futures, workflow.ExecuteActivity(workflow.WithActivityOptions(turnCtx, opts), WebToolActivity, chat.WebToolExecution{Scope: a.Scope}))
+				futures = append(
+					futures,
+					workflow.ExecuteActivity(
+						workflow.WithActivityOptions(turnCtx, opts),
+						WebToolActivity,
+						chat.WebToolExecution{Scope: a.Scope},
+					),
+				)
 			}
 		}
 	}

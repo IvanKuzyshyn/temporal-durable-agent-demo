@@ -18,13 +18,24 @@ import (
 func StartWeb(ctx context.Context, address string, a *activities.ChatActivities) (*Runner, error) {
 	return startWeb(ctx, address, a, tc.DialContext, tw.New)
 }
-func startWeb(ctx context.Context, address string, a *activities.ChatActivities, dial func(context.Context, tc.Options) (tc.Client, error), factory func(tc.Client, string, tw.Options) tw.Worker) (*Runner, error) {
+func startWeb(
+	ctx context.Context,
+	address string,
+	a *activities.ChatActivities,
+	dial func(context.Context, tc.Options) (tc.Client, error),
+	factory func(tc.Client, string, tw.Options) tw.Worker,
+) (*Runner, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	startup := &startupRPCContext{ctx: ctx}
 	defer startup.finished.Store(true)
-	c, err := dial(ctx, tc.Options{HostPort: address, ConnectionOptions: tc.ConnectionOptions{DialOptions: []grpc.DialOption{grpc.WithUnaryInterceptor(startup.intercept)}}})
+	c, err := dial(ctx, tc.Options{
+		HostPort: address,
+		ConnectionOptions: tc.ConnectionOptions{
+			DialOptions: []grpc.DialOption{grpc.WithUnaryInterceptor(startup.intercept)},
+		},
+	})
 	if err != nil {
 		return nil, err
 	}

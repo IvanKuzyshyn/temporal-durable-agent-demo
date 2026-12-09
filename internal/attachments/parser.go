@@ -37,7 +37,8 @@ func NewContainerParser(imageID string) (ContainerParser, error) {
 	out := &boundedBuffer{max: 4096}
 	cmd.Stdout = out
 	if err := cmd.Run(); err != nil || strings.TrimSpace(out.String()) != imageID {
-		return ContainerParser{}, errors.New("WEBCHAT_PARSER_IMAGE_ID unavailable or identity mismatch; restore the trusted setup image or run mise run setup (no fallback)")
+		return ContainerParser{}, errors.New("WEBCHAT_PARSER_IMAGE_ID unavailable or identity mismatch; " +
+			"restore the trusted setup image or run mise run setup (no fallback)")
 	}
 	return ContainerParser{imageID: imageID}, nil
 }
@@ -95,7 +96,25 @@ func (p ContainerParser) run(parent context.Context, b []byte, media string, ext
 	}()
 	createCtx, createCancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
 	defer createCancel()
-	create := exec.CommandContext(createCtx, "docker", "create", "--pull=never", "--name", name, "--label", "webchat.owner="+name, "--network", "none", "--read-only", "--memory", "512m", "--memory-swap", "512m", "--cpus", "1", "--pids-limit", "32", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534", "--ulimit", "nofile=64:64", "--ulimit", "cpu=8:8", "-i", p.imageID)
+	create := exec.CommandContext(
+		createCtx,
+		"docker", "create",
+		"--pull=never",
+		"--name", name,
+		"--label", "webchat.owner="+name,
+		"--network", "none",
+		"--read-only",
+		"--memory", "512m",
+		"--memory-swap", "512m",
+		"--cpus", "1",
+		"--pids-limit", "32",
+		"--cap-drop", "ALL",
+		"--security-opt", "no-new-privileges",
+		"--user", "65534:65534",
+		"--ulimit", "nofile=64:64",
+		"--ulimit", "cpu=8:8",
+		"-i", p.imageID,
+	)
 	var diag boundedBuffer
 	diag.max = 8192
 	create.Stderr = &diag
@@ -130,7 +149,10 @@ func (p ContainerParser) run(parent context.Context, b []byte, media string, ext
 	if e := json.Unmarshal(output.Bytes(), &out); e != nil {
 		return parserOutput{}, fmt.Errorf("parser protocol: %w", ErrInvalid)
 	}
-	if len([]rune(out.Text)) > 200000 || out.Pages < 0 || (out.Status != "completed" && out.Status != "unsupported") || (!extract && out.Text != "") {
+	if len([]rune(out.Text)) > 200000 ||
+		out.Pages < 0 ||
+		(out.Status != "completed" && out.Status != "unsupported") ||
+		(!extract && out.Text != "") {
 		return parserOutput{}, ErrInvalid
 	}
 	if (!render && len(out.Raster) > 0) || len(out.Raster) > MaxBytes {

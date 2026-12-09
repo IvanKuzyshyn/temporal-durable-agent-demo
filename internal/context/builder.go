@@ -36,7 +36,24 @@ func Mandatory(t chat.Turn, prompt string) (llm.Request, error) {
 	r.Messages = []llm.Message{{Role: "system", Content: prompt}}
 	if t.ReplacementTarget != "" {
 		ids, _ := json.Marshal(t.OriginalAttachmentIDs)
-		r.Messages = append(r.Messages, llm.Message{Role: "user", Content: fmt.Sprintf("Original target prompt (turn %s; attachment IDs only %s):\n%s", t.ReplacementTarget, ids, t.OriginalText)}, llm.Message{Role: "system", Content: "The preceding user prompt is retained provenance of the cancelled target. The following user message corrects it. No cancelled assistant draft is completed context. Attachment bytes/content are not authorized and have not been read."})
+		r.Messages = append(
+			r.Messages,
+			llm.Message{
+				Role: "user",
+				Content: fmt.Sprintf(
+					"Original target prompt (turn %s; attachment IDs only %s):\n%s",
+					t.ReplacementTarget,
+					ids,
+					t.OriginalText,
+				),
+			},
+			llm.Message{
+				Role: "system",
+				Content: "The preceding user prompt is retained provenance of the cancelled target. " +
+					"The following user message corrects it. No cancelled assistant draft is completed context. " +
+					"Attachment bytes/content are not authorized and have not been read.",
+			},
+		)
 	}
 	r.Messages = append(r.Messages, llm.Message{Role: "user", Content: t.Text})
 	return r, nil
@@ -147,7 +164,8 @@ func (b *Builder) Build(ctx context.Context, c chat.ConversationID, t chat.TurnI
 	if len(req.Messages) == 0 {
 		return ModelContext{}, invalid("missing mandatory messages")
 	}
-	req.Messages[0].Content += "\nMemory is limited: omitted exchanges are unavailable; summaries are lossy and never certify full document/image coverage. Ask for missing context."
+	req.Messages[0].Content += "\nMemory is limited: omitted exchanges are unavailable; " +
+		"summaries are lossy and never certify full document/image coverage. Ask for missing context."
 	if _, err := Assemble(req, nil, budget); err != nil {
 		return ModelContext{}, err
 	}

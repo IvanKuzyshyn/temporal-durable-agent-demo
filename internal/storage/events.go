@@ -41,10 +41,26 @@ func (r *Repository) EventSnapshot(ctx context.Context, id chat.ConversationID) 
 		sql string
 		dst *json.RawMessage
 	}{
-		{`SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT id::text, status, reason FROM turns WHERE conversation_id=$1 ORDER BY updated_at DESC,id LIMIT 200) x`, &out.Turns},
-		{`SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT id::text AS "commandId",request_id::text AS "requestId",turn_id::text AS "turnId",payload_digest AS "payloadDigest",dispatch_state AS "dispatchState",result_state AS "resultState",result FROM commands WHERE conversation_id=$1 ORDER BY sequence DESC LIMIT 200) x`, &out.Commands},
-		{`SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT id::text,turn_id::text AS "turnId",name,status,result,sources FROM tool_calls WHERE conversation_id=$1 ORDER BY created_at DESC,id LIMIT 32) x`, &out.Tools},
-		{`SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT "turnId","stepId",attempt,status FROM (SELECT DISTINCT ON (turn_id,logical_step) turn_id::text AS "turnId",logical_step AS "stepId",attempt,status,created_at FROM model_steps WHERE conversation_id=$1 ORDER BY turn_id,logical_step,attempt DESC) recent ORDER BY created_at DESC LIMIT 200) x`, &out.Attempts},
+		{`SELECT coalesce(jsonb_agg(x),'[]')
+ FROM (SELECT id::text, status, reason FROM turns WHERE conversation_id=$1 ORDER BY updated_at DESC,id LIMIT 200) x`, &out.Turns},
+		{`SELECT coalesce(jsonb_agg(x),'[]')
+ FROM (SELECT id::text AS "commandId",request_id::text AS "requestId",turn_id::text AS "turnId",
+ payload_digest AS "payloadDigest",dispatch_state AS "dispatchState",result_state AS "resultState",result
+ FROM commands
+ WHERE conversation_id=$1
+ ORDER BY sequence DESC LIMIT 200) x`, &out.Commands},
+		{`SELECT coalesce(jsonb_agg(x),'[]')
+ FROM (SELECT id::text,turn_id::text AS "turnId",name,status,result,sources
+ FROM tool_calls
+ WHERE conversation_id=$1
+ ORDER BY created_at DESC,id LIMIT 32) x`, &out.Tools},
+		{`SELECT coalesce(jsonb_agg(x),'[]')
+ FROM (SELECT "turnId","stepId",attempt,status
+ FROM (SELECT DISTINCT ON (turn_id,logical_step) turn_id::text AS "turnId",logical_step AS "stepId",attempt,status,created_at
+ FROM model_steps
+ WHERE conversation_id=$1
+ ORDER BY turn_id,logical_step,attempt DESC) recent
+ ORDER BY created_at DESC LIMIT 200) x`, &out.Attempts},
 	} {
 		if err = tx.QueryRow(ctx, q.sql, id).Scan(q.dst); err != nil {
 			return out, err
@@ -57,6 +73,9 @@ func (r *Repository) EventSnapshot(ctx context.Context, id chat.ConversationID) 
 // replay window. Future/missing/expired cursors reset; no arithmetic gap guesses.
 func (r *Repository) CanResumeEvents(ctx context.Context, id chat.ConversationID, after int64) (bool, error) {
 	var ok bool
-	err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE conversation_id=$1 AND sequence=$2) AND (SELECT count(*) FROM (SELECT 1 FROM events WHERE conversation_id=$1 AND sequence>$2 LIMIT 257) recent)<=256`, id, after).Scan(&ok)
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE conversation_id=$1 AND sequence=$2)
+ AND (SELECT count(*) FROM (SELECT 1 FROM events WHERE conversation_id=$1 AND sequence>$2 LIMIT 257) recent)<=256`,
+		id, after,
+	).Scan(&ok)
 	return ok, err
 }

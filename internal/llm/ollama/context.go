@@ -46,7 +46,10 @@ func textWire(req llm.Request) (*api.ChatRequest, error) {
 		if err := json.Unmarshal(tool.Parameters, &params); err != nil {
 			return nil, &InvalidRequestError{err}
 		}
-		wire.Tools = append(wire.Tools, api.Tool{Type: "function", Function: api.ToolFunction{Name: tool.Name, Description: tool.Description, Parameters: params}})
+		wire.Tools = append(wire.Tools, api.Tool{
+			Type:     "function",
+			Function: api.ToolFunction{Name: tool.Name, Description: tool.Description, Parameters: params},
+		})
 	}
 	return wire, nil
 }

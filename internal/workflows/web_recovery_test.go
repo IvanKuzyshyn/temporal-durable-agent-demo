@@ -58,7 +58,10 @@ func TestWebRecoveryCancellationDoesNotRetryForever(t *testing.T) {
 			e, c := setupWeb(t)
 			cmd := webCommand(c, 1)
 			var calls atomic.Int32
-			fail := func() error { calls.Add(1); return errors.New("storage unavailable") }
+			fail := func() error {
+				calls.Add(1)
+				return errors.New("storage unavailable")
+			}
 			e.RegisterActivityWithOptions(func(context.Context, chat.TurnRef) error { return nil }, activity.RegisterOptions{Name: w.WebModelActivity})
 			e.RegisterActivityWithOptions(func(context.Context, chat.TurnResult) error {
 				if stage == "settle" {

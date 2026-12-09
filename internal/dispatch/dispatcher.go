@@ -59,7 +59,18 @@ func New(repo Repository, gateway SessionGateway, opts Options) (*Dispatcher, er
 	if opts.PollInterval == 0 {
 		opts.PollInterval = 250 * time.Millisecond
 	}
-	if opts.StorageTimeout < time.Millisecond || opts.StorageTimeout > time.Minute || opts.GatewayTimeout < time.Millisecond || opts.GatewayTimeout > time.Minute || opts.StorageTimeout*2+opts.GatewayTimeout >= opts.LeaseDuration || opts.LeaseDuration < time.Second || opts.LeaseDuration > time.Minute || opts.GatewayTimeout >= opts.LeaseDuration/2 || opts.RetryBase < time.Millisecond || opts.RetryMax < opts.RetryBase || opts.RetryMax > time.Hour || opts.PollInterval < time.Millisecond {
+	if opts.StorageTimeout < time.Millisecond ||
+		opts.StorageTimeout > time.Minute ||
+		opts.GatewayTimeout < time.Millisecond ||
+		opts.GatewayTimeout > time.Minute ||
+		opts.StorageTimeout*2+opts.GatewayTimeout >= opts.LeaseDuration ||
+		opts.LeaseDuration < time.Second ||
+		opts.LeaseDuration > time.Minute ||
+		opts.GatewayTimeout >= opts.LeaseDuration/2 ||
+		opts.RetryBase < time.Millisecond ||
+		opts.RetryMax < opts.RetryBase ||
+		opts.RetryMax > time.Hour ||
+		opts.PollInterval < time.Millisecond {
 		return nil, errors.New("invalid dispatcher bounds")
 	}
 	return &Dispatcher{repo: repo, gateway: gateway, opts: opts}, nil
@@ -78,7 +89,8 @@ func validResult(r CommandResult) bool {
 		return false
 	}
 	switch r.Code {
-	case "", "stale_target", "invalid_approval", "approval_expired", "conversation_closed", "policy_conflict", "control_conflict", "invalid_command":
+	case "", "stale_target", "invalid_approval", "approval_expired",
+		"conversation_closed", "policy_conflict", "control_conflict", "invalid_command":
 		return r.State != "rejected" || r.Code != ""
 	}
 	return false
@@ -98,7 +110,18 @@ func (d *Dispatcher) RunOnce(ctx context.Context) (bool, error) {
 	in := c.Command.Input
 	a := c.Command.Receipt
 	callCtx, cancel := context.WithTimeout(ctx, d.opts.GatewayTimeout)
-	result, submitErr := d.gateway.Submit(callCtx, Command{CommandID: a.CommandID, RequestID: in.RequestID, ConversationID: in.ConversationID, TurnID: a.TurnID, WorkflowID: c.WorkflowID, Model: c.Model, PayloadDigest: a.PayloadDigest, Kind: in.Kind, Payload: in.Payload, Sequence: c.Sequence})
+	result, submitErr := d.gateway.Submit(callCtx, Command{
+		CommandID:      a.CommandID,
+		RequestID:      in.RequestID,
+		ConversationID: in.ConversationID,
+		TurnID:         a.TurnID,
+		WorkflowID:     c.WorkflowID,
+		Model:          c.Model,
+		PayloadDigest:  a.PayloadDigest,
+		Kind:           in.Kind,
+		Payload:        in.Payload,
+		Sequence:       c.Sequence,
+	})
 	cancel()
 	delay := d.opts.RetryBase
 	for n := 1; n < c.Attempts && delay < d.opts.RetryMax; n++ {

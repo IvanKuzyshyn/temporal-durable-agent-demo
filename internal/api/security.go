@@ -72,7 +72,9 @@ func (s *Server) secure(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	supplied := sha256.Sum256([]byte(r.Header.Get("X-Webchat-Secret")))
-	if r.Host != s.config.ListenAddress || len(r.Header.Values("X-Webchat-Secret")) != 1 || subtle.ConstantTimeCompare(s.secretHash[:], supplied[:]) != 1 {
+	if r.Host != s.config.ListenAddress ||
+		len(r.Header.Values("X-Webchat-Secret")) != 1 ||
+		subtle.ConstantTimeCompare(s.secretHash[:], supplied[:]) != 1 {
 		fail(w, 403, "forbidden")
 		return false
 	}
@@ -82,7 +84,12 @@ func (s *Server) secure(w http.ResponseWriter, r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	site := r.Header.Get("Sec-Fetch-Site")
 	mode := r.Header.Get("Sec-Fetch-Mode")
-	if len(r.Header.Values("Sec-Fetch-Site")) > 1 || len(r.Header.Values("Sec-Fetch-Mode")) > 1 || len(r.Header.Values("Origin")) > 1 || (origin != "" && origin != s.config.BrowserOrigin) || (site != "" && site != "same-origin") || (mode != "" && mode != "cors" && mode != "same-origin") {
+	if len(r.Header.Values("Sec-Fetch-Site")) > 1 ||
+		len(r.Header.Values("Sec-Fetch-Mode")) > 1 ||
+		len(r.Header.Values("Origin")) > 1 ||
+		(origin != "" && origin != s.config.BrowserOrigin) ||
+		(site != "" && site != "same-origin") ||
+		(mode != "" && mode != "cors" && mode != "same-origin") {
 		fail(w, 403, "forbidden")
 		return false
 	}

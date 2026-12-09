@@ -52,7 +52,10 @@ func imageFixtures(t *testing.T) map[string][]byte {
 	require.NoError(t, jpeg.Encode(&jpg, img, &jpeg.Options{Quality: 95}))
 	var svg strings.Builder
 	svg.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160"><rect width="640" height="160" fill="white"/>`)
-	dark := func(x, y int) bool { r, g, b, _ := img.At(x, y).RGBA(); return r+g+b < 3*32768 }
+	dark := func(x, y int) bool {
+		r, g, b, _ := img.At(x, y).RGBA()
+		return r+g+b < 3*32768
+	}
 	for y := 0; y < 160; y++ {
 		for x := 0; x < 640; {
 			if !dark(x, y) {
@@ -163,7 +166,12 @@ func TestImageApplicationAPIAndRestart(t *testing.T) {
 				require.NoError(t, e)
 				d, e := dispatch.New(f.repo, f.gateway, dispatch.Options{})
 				require.NoError(t, e)
-				dispatchOne := func() { t.Helper(); worked, e := d.RunOnce(f.ctx); require.NoError(t, e); require.True(t, worked) }
+				dispatchOne := func() {
+					t.Helper()
+					worked, e := d.RunOnce(f.ctx)
+					require.NoError(t, e)
+					require.True(t, worked)
+				}
 				previousHash := ""
 				for round := 0; round < 2; round++ {
 					instruction := "Translate the text in the image into English. Reply only with the translation."

@@ -68,7 +68,17 @@ func (s *Server) attachment(w http.ResponseWriter, r *http.Request, c chat.Conve
 		name := part.FileName()
 		media := part.Header.Get("Content-Type")
 		if media == "" || media == "application/octet-stream" {
-			media = map[string]string{".txt": "text/plain", ".md": "text/markdown", ".markdown": "text/markdown", ".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml"}[strings.ToLower(filepath.Ext(name))]
+			media = map[string]string{
+				".txt":      "text/plain",
+				".md":       "text/markdown",
+				".markdown": "text/markdown",
+				".pdf":      "application/pdf",
+				".docx":     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+				".png":      "image/png",
+				".jpg":      "image/jpeg",
+				".jpeg":     "image/jpeg",
+				".svg":      "image/svg+xml",
+			}[strings.ToLower(filepath.Ext(name))]
 		}
 		a, e := store.Put(r.Context(), c, &singleFileReader{part, reader}, attachments.UploadMetadata{Name: name, MediaType: media})
 		if e != nil {
@@ -83,7 +93,15 @@ func (s *Server) attachment(w http.ResponseWriter, r *http.Request, c chat.Conve
 			}
 			return
 		}
-		respond(w, 201, map[string]any{"attachment": map[string]any{"id": a.ID, "conversationId": a.ConversationID, "name": a.OriginalName, "mediaType": a.MediaType, "size": a.Size, "checksum": a.Checksum, "status": a.Status}})
+		respond(w, 201, map[string]any{"attachment": map[string]any{
+			"id":             a.ID,
+			"conversationId": a.ConversationID,
+			"name":           a.OriginalName,
+			"mediaType":      a.MediaType,
+			"size":           a.Size,
+			"checksum":       a.Checksum,
+			"status":         a.Status,
+		}})
 		return
 	}
 	if len(path) == 1 && r.Method == "GET" {

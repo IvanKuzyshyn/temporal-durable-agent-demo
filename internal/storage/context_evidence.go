@@ -19,7 +19,13 @@ func loadContextEvidence(ctx context.Context, tx pgx.Tx, ref chat.TurnRef, out *
 	if e := tx.QueryRow(ctx, `SELECT count(*)`+recordedContextEvidence, ref.ConversationID, ref.TurnID).Scan(&out.EvidenceTotal); e != nil {
 		return e
 	}
-	rows, e := tx.Query(ctx, `SELECT a.sequence,c.authorized_scope,c.arguments,c.result`+recordedContextEvidence+` ORDER BY a.sequence DESC,c.id LIMIT $3`, ref.ConversationID, ref.TurnID, chat.MaxContextEvidence)
+	rows, e := tx.Query(
+		ctx,
+		`SELECT a.sequence,c.authorized_scope,c.arguments,c.result`+recordedContextEvidence+` ORDER BY a.sequence DESC,c.id LIMIT $3`,
+		ref.ConversationID,
+		ref.TurnID,
+		chat.MaxContextEvidence,
+	)
 	if e != nil {
 		return e
 	}

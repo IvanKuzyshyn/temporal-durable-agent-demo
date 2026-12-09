@@ -41,7 +41,13 @@ func NewWebAttachmentAdapter(store *attachments.Store) tools.WebAdapter {
 			return chat.WebToolResult{}, e
 		}
 		text := bounded(doc.Text, 16000)
-		out := chat.WebToolResult{Text: text, AttachmentID: in.ID, Pages: doc.Pages, Truncated: doc.Truncated || len(text) < len(doc.Text), ExtractionStatus: doc.Status}
+		out := chat.WebToolResult{
+			Text:             text,
+			AttachmentID:     in.ID,
+			Pages:            doc.Pages,
+			Truncated:        doc.Truncated || len(text) < len(doc.Text),
+			ExtractionStatus: doc.Status,
+		}
 		if doc.Status == "unsupported" {
 			out.Error = doc.Reason
 		}
